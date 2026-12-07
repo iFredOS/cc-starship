@@ -46,6 +46,8 @@ export const paths = {
   lastdir: () => join(installDir(), "lastdir"),
   /** The last daily check for a newer cc-starship. */
   update: () => join(installDir(), "update.json"),
+  /** A local budget hub's official-price session costs, when one runs (see cost.ts). */
+  budgetHub: () => join(home(), ".config", "agent-budget"),
   /** Where Starship reads the shell prompt config. */
   starshipConfig: () => Deno.env.get("STARSHIP_CONFIG") || join(home(), ".config", "starship.toml"),
   claudeDir: () => Deno.env.get("CLAUDE_CONFIG_DIR") || join(home(), ".claude"),

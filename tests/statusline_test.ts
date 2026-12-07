@@ -419,3 +419,23 @@ Deno.test("a shared usage file that couldn't be written is tried again on the ne
   bar(p, { usageFile, snapshotFile });
   assertEquals(Deno.readTextFileSync(usageFile), `0 - ${reset} 40\n`);
 });
+
+Deno.test("line 3 shows the budget hub's points for this plan session", () => {
+  const id = "de565990-eb23-424e-bed3-3cb528e6cfee";
+  const costDir = tempDir();
+  Deno.mkdirSync(join(costDir, "sessions"));
+  Deno.writeTextFileSync(
+    join(costDir, "scan.json"),
+    JSON.stringify({ v: 1, last_scan_at: new Date().toISOString(), update_every_s: 60 }),
+  );
+  Deno.writeTextFileSync(
+    join(costDir, "sessions", `${id}.json`),
+    JSON.stringify({ v: 1, session_id: id, billing: "plan", points: 4.2, usd: 458.4 }),
+  );
+  const p = payload({ session_id: id, cost: { total_cost_usd: 737.88 } });
+  assertStringIncludes(plain(p, { costDir }), "(≈4.2 pts)");
+  assertStringIncludes(
+    plain(payload({ cost: { total_cost_usd: 737.88 } }), { costDir }),
+    "(Claude Code $737.88)",
+  );
+});

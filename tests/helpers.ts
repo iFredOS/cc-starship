@@ -24,6 +24,7 @@ export function bar(
     snapshotFile?: string;
     prefs?: BarOptions["prefs"];
     git?: BarOptions["git"];
+    costDir?: string;
   } = {},
 ): string {
   return barWith(findPreset(opts.preset ?? "fusain") as Preset, payload, opts);
@@ -40,6 +41,7 @@ export function barWith(
     snapshotFile?: string;
     prefs?: BarOptions["prefs"];
     git?: BarOptions["git"];
+    costDir?: string;
   } = {},
 ): string {
   const dir = tempDir();
@@ -56,6 +58,7 @@ export function barWith(
       snapshotFile: opts.snapshotFile,
       prefs: opts.prefs,
       git: opts.git,
+      costDir: opts.costDir,
     });
   } finally {
     Deno.removeSync(dir, { recursive: true });

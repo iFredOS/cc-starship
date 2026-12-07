@@ -236,6 +236,7 @@ async function statusline(): Promise<void> {
       : undefined,
     prefs: resolvePrefs(prefs),
     update: updates ? newerVersion(readUpdateCache(paths.update()), VERSION) : null,
+    costDir: paths.budgetHub(),
   });
   await Deno.stdout.write(new TextEncoder().encode(out));
 }

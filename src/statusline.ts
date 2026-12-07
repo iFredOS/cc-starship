@@ -5,6 +5,7 @@ import { usageLine } from "./usage.ts";
 import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { bg, contrast, fg, mix } from "./color.ts";
+import { costLabel } from "./cost.ts";
 import { limitsChanged, saveSnapshot } from "./hook.ts";
 import { home } from "./paths.ts";
 import type { Preset } from "./presets.ts";
@@ -28,6 +29,8 @@ export interface BarOptions {
   prefs?: { language: Language; clock: Clock };
   /** A newer cc-starship release, shown at the end of line 3. */
   update?: string | null;
+  /** A budget hub's folder of official-price session costs (see cost.ts); none: Claude Code's figure. */
+  costDir?: string;
 }
 
 const ESC = "\x1b";
@@ -354,7 +357,7 @@ export function buildBar(j: Json, opts: BarOptions): { dir: string; vars: Record
   const line3 = fit({
     context: `${ICON.context} CTX ${percent(ctx.used_percentage)} / ${
       formatTokens(ctx.total_input_tokens ?? 0)
-    } ($${(cost.total_cost_usd ?? 0).toFixed(2)})`,
+    } (${costLabel(Number(cost.total_cost_usd) || 0, j.session_id, opts.costDir, Date.now())})`,
     fiveHour: fiveHourUsage &&
       fiveHourUsage + formatReset(fiveHour.resets_at, prefs, fiveHour.used_percentage >= 100 ? " · " : " "),
     sevenDay: sevenDayUsage && sevenDayUsage + formatReset(sevenDay.resets_at, prefs),

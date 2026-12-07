@@ -131,6 +131,14 @@ The status bar and the prompt always change together.
 Reset times read naturally and stay short: today shows the time (`2:38AM`), another day this week
 its weekday (`Tue 1:08AM`), later the date (`Oct 30 6PM`). In French: `mar. 1h08`, `30 oct. 18h`.
 
+**The cost is Claude Code's own figure** (`cost.total_cost_usd`), priced with the rates built into
+Claude Code: on a plan that's neither your usage nor a bill. If a local budget hub keeps session
+figures in `~/.config/agent-budget/` (`sessions/<session id>.json` plus a `scan.json` heartbeat),
+line 3 shows the hub's figure instead: `(≈4.2 pts)` on a plan (1 point = 1% of the 7-day limit, two decimals below one point), or
+`($458.40 API credits)` for a session signed in with an API key. `≥` replaces `≈` (or comes before the
+`$`) when the hub's last scan is late. While the hub hasn't priced the session, it shows
+`(Claude Code $737.88)`. Without that folder nothing changes.
+
 **Percentages are chips** with powerline arrows at both ends, so they flow with the bar. Below
 70% the chip is a calm shade of its segment. **Warnings stand out:** at 70% it turns amber, at 90%
 red with ▲. Where amber or red would nearly match the segment's own color (Nord's yellow 5-hour
