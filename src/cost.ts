@@ -4,9 +4,9 @@
 // leave it in <dir>/sessions/<session_id>.json, with a scan heartbeat in <dir>/scan.json.
 import { join } from "node:path";
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-function readJson(file: string): Record<string, unknown> | null {
+export function readJson(file: string): Record<string, unknown> | null {
   try {
     const value = JSON.parse(Deno.readTextFileSync(file));
     return value && typeof value === "object" ? value : null;
@@ -46,7 +46,7 @@ function hubFigure(dir: string, sessionId: string | undefined, now: number): str
 }
 
 /** False when the hub's last scan is missing or older than three scan periods. */
-function hubFresh(dir: string, now: number): boolean {
+export function hubFresh(dir: string, now: number): boolean {
   const scan = readJson(join(dir, "scan.json"));
   if (!scan || scan.v !== 1) return false;
   const at = Date.parse(String(scan.last_scan_at));

@@ -269,6 +269,7 @@ export async function main(args: string[]): Promise<number> {
         usageFile: paths.usage(),
         prefs: resolvePrefs(prefs),
         from: prefs.hookFrom ?? DEFAULT_HOOK_FROM,
+        budgetDir: paths.budgetHub(),
       });
       if (out) await Deno.stdout.write(new TextEncoder().encode(out + "\n"));
       pruneSnapshots(paths.sessions());

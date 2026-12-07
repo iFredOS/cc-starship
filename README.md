@@ -172,6 +172,10 @@ times and time left), so it can pace long work without you relaying them. It is 
 panel says so before you switch it on. *Send usage to Claude* sets when it starts: every prompt,
 or only once context, 5h or 7d reaches 50, 70 or 90% (the default is 50%). Below that it sends
 nothing and costs nothing. Restart Claude Code after switching it on.
+With the budget hub described under the status bar, the hook also passes on the hub's open red
+flags for the session's project, one line each (`⚑ budget: review running 2.4× its usual rate, 3.1
+of 5 points today`), whatever the 50/70/90% setting says. Each flag goes out once per session and
+again only when it gets worse; nothing goes out while the hub's last scan is late.
 
 **Shell memory.** A new tab that opens in your home folder goes back to the last folder you
 `cd`'d into, and your history keeps one copy of each command (the newest). Works in zsh and

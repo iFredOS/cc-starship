@@ -1,5 +1,6 @@
 // Lets Claude see the status bar's numbers: the bar saves a snapshot per session,
 // and a UserPromptSubmit hook hands it to Claude as context with every prompt.
+import { budgetFlagLines } from "./flags.ts";
 import { parseUsage } from "./usage.ts";
 import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -104,6 +105,8 @@ export interface HookOptions {
   now?: Date;
   /** Send nothing until context, 5h or 7d reaches this percentage; 0 = every prompt. */
   from?: number;
+  /** A budget hub's folder (see flags.ts): its open red flags are added, whatever `from` says. */
+  budgetDir?: string;
 }
 
 /** "45m", "2h 10m", "2d 6h". */
@@ -143,6 +146,18 @@ function describe(s: Snapshot, o: HookOptions): string {
   return parts.length ? `Claude usage, from the user's status bar: ${parts.join(" · ")}` : "";
 }
 
+/** The usage line for this prompt; "" when nothing is known or usage is below `from`. */
+function usageText(input: Json, o: HookOptions, now: Date): string {
+  const session = input.session_id ? readJson(snapshotFile(o.sessions, input.session_id)) : null;
+  const shared = readUsage(o.usageFile);
+  // 5h/7d are account-wide: a resumed session's old snapshot loses to newer shared numbers.
+  const snapshot = session && shared && shared.savedAt > (session.limitsAt ?? session.savedAt)
+    ? { ...session, fiveHour: shared.fiveHour, sevenDay: shared.sevenDay }
+    : session ?? shared;
+  if (!snapshot || highest(snapshot, now) < (o.from ?? 0)) return "";
+  return describe(snapshot, o);
+}
+
 /** What the UserPromptSubmit hook prints for `stdin`; "" when nothing is known. */
 export function hookOutput(stdin: string, o: HookOptions): string {
   let input: Json;
@@ -152,15 +167,16 @@ export function hookOutput(stdin: string, o: HookOptions): string {
     return "";
   }
   if (!input || typeof input !== "object" || Array.isArray(input)) return "";
-  const session = input.session_id ? readJson(snapshotFile(o.sessions, input.session_id)) : null;
-  const shared = readUsage(o.usageFile);
-  // 5h/7d are account-wide: a resumed session's old snapshot loses to newer shared numbers.
-  const snapshot = session && shared && shared.savedAt > (session.limitsAt ?? session.savedAt)
-    ? { ...session, fiveHour: shared.fiveHour, sevenDay: shared.sevenDay }
-    : session ?? shared;
-  if (!snapshot) return "";
-  if (highest(snapshot, o.now ?? new Date()) < (o.from ?? 0)) return "";
-  const text = describe(snapshot, o);
+  const now = o.now ?? new Date();
+  const usage = usageText(input, o, now);
+  const flags = budgetFlagLines({
+    dir: o.budgetDir,
+    sessionId: typeof input.session_id === "string" ? input.session_id : undefined,
+    cwd: typeof input.cwd === "string" ? input.cwd : undefined,
+    toldFile: snapshotFile(o.sessions, String(input.session_id ?? "")).replace(/\.json$/, ".told.json"),
+    now: now.getTime(),
+  });
+  const text = [usage, ...flags].filter(Boolean).join("\n");
   if (!text) return "";
   return JSON.stringify({
     hookSpecificOutput: { hookEventName: "UserPromptSubmit", additionalContext: text },

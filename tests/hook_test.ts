@@ -159,3 +159,49 @@ Deno.test("hook: an idle session redrawing its old numbers doesn't beat a newer 
   assertStringIncludes(text, "7d 30%");
   assertStringIncludes(text, "context 65%");
 });
+
+/** A budget hub folder with a fresh heartbeat and one open red flag for session `id`. */
+function hubWithFlag(id: string, text: string) {
+  const dir = tempDir();
+  Deno.mkdirSync(join(dir, "sessions"));
+  const iso = (s: number) => new Date(now.getTime() + s * 1000).toISOString();
+  Deno.writeTextFileSync(
+    join(dir, "scan.json"),
+    JSON.stringify({ v: 1, last_scan_at: iso(-30), update_every_s: 300 }),
+  );
+  Deno.writeTextFileSync(
+    join(dir, "sessions", `${id}.json`),
+    JSON.stringify({
+      v: 1,
+      session_id: id,
+      flags: [{ id: "rate:x", severity: "red", text, updated_at: iso(-60), expires_at: iso(900) }],
+    }),
+  );
+  return dir;
+}
+
+Deno.test("hook: a budget red flag comes after the usage line, once", () => {
+  const o = setup();
+  const id = "de565990-eb23-424e-bed3-3cb528e6cfee";
+  saveSnapshot(snapshotFile(o.sessions, id), { ...payload, session_id: id }, now);
+  const budgetDir = hubWithFlag(id, "review running 2.4× its usual rate");
+  const input = JSON.stringify({ session_id: id, cwd: "/tmp", prompt: "hi" });
+  const text = context(hookOutput(input, { ...o, prefs: en12, now, budgetDir }));
+  const lines = text.split("\n");
+  assertEquals(lines.length, 2);
+  assertStringIncludes(lines[0], "context 65%");
+  assertEquals(lines[1], "⚑ budget: review running 2.4× its usual rate");
+  const again = context(hookOutput(input, { ...o, prefs: en12, now, budgetDir }));
+  assert(!again.includes("⚑"), "told once per level");
+});
+
+Deno.test("hook: a red flag speaks up even below the hook-from threshold", () => {
+  const o = setup();
+  const id = "de565990-eb23-424e-bed3-3cb528e6cfee";
+  saveSnapshot(snapshotFile(o.sessions, id), { ...payload, session_id: id }, now);
+  const budgetDir = hubWithFlag(id, "navi-city at 82% of today's points");
+  const input = JSON.stringify({ session_id: id, cwd: "/tmp", prompt: "hi" });
+  const text = context(hookOutput(input, { ...o, prefs: en12, now, from: 90, budgetDir }));
+  assertEquals(text, "⚑ budget: navi-city at 82% of today's points");
+  assertEquals(hookOutput(input, { ...o, prefs: en12, now, from: 90, budgetDir }), "", "then quiet again");
+});
