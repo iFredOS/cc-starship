@@ -1,5 +1,6 @@
 // cc-starship: installer, uninstaller and runtime for a Starship-rendered
 // Claude Code status bar and matching shell prompt.
+import { updateFromRelease } from "./selfupdate.ts";
 import { currentBuild, currentHost, releaseKind, versionLine } from "./version.ts";
 import {
   claudeStatusLine,
@@ -51,6 +52,7 @@ Claude Code status bar and shell prompt, rendered by Starship.
 
   cc-starship                  pick a preset with the keyboard and install it
   cc-starship install [--preset NAME] [--no-starship-update] [--no-hook]
+  cc-starship update           download the newest release, check it and install it
   cc-starship uninstall        put back everything the installer changed
   cc-starship theme [NAME]     switch preset (prompt and status bar), or show the current one
   cc-starship presets          list presets
@@ -298,6 +300,16 @@ export async function main(args: string[]): Promise<number> {
         `Installed with the ${findPreset(preset)?.name} preset. Open a new terminal tab to see it.`,
       );
       return 0;
+    }
+    case "update": {
+      const latest = await checkForUpdate(paths.update());
+      if (!latest || !newerVersion(readUpdateCache(paths.update()), VERSION)) {
+        console.log(
+          latest ? `cc-starship ${VERSION} is the newest.` : "Couldn't reach GitHub; nothing changed.",
+        );
+        return latest ? 0 : 1;
+      }
+      return (await updateFromRelease(latest, log)) ? 0 : 1;
     }
     case "uninstall": {
       const code = await runUninstall(log);

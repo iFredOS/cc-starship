@@ -1,6 +1,7 @@
 // Install, theme switch and uninstall. Install records the prior state of every
 // file it touches in manifest.json (never overwritten by a later install), so
 // uninstall can put each one back byte for byte.
+import { replaceBinary } from "./selfupdate.ts";
 import { createHash } from "node:crypto";
 import { basename, dirname, extname, join, resolve } from "node:path";
 import { installDir, isWindows, legacyInstallDir, paths, readState, type State } from "./paths.ts";
@@ -859,9 +860,8 @@ export async function install(
   Deno.mkdirSync(paths.backups(), { recursive: true });
 
   if (o.copySelf && Deno.execPath() !== o.bin) {
-    Deno.mkdirSync(dirname(o.bin), { recursive: true });
-    Deno.copyFileSync(Deno.execPath(), o.bin);
-    if (!isWindows) Deno.chmodSync(o.bin, 0o755);
+    // The installed copy may be running (the status bar, the panel that started this update).
+    replaceBinary(Deno.execPath(), o.bin);
     report.push(`installed ${o.bin}`);
   }
 

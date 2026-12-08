@@ -39,6 +39,7 @@ import {
   RELEASES,
   versionOf,
 } from "./update.ts";
+import { updateFromRelease } from "./selfupdate.ts";
 import {
   box,
   clip,
@@ -211,7 +212,9 @@ export function componentLines(info: PanelInfo, selected: number, theme = defaul
       info.prefs.updates === false
         ? `Off   ${dim("no network")}`
         : `On   ${
-          info.update ? yellow(`${info.update} available: ${RELEASES}`) : dim("once a day, in the background")
+          info.update
+            ? yellow(`${info.update} available: Enter updates`)
+            : dim("once a day, in the background")
         }`
     }`,
   ];
@@ -553,6 +556,19 @@ export async function runUi(): Promise<number> {
     }
   };
 
+  /** Downloads release `version`, checks it and installs it; look and settings stay. */
+  const updateNow = async (version: string) => {
+    await run(`Updating cc-starship to ${version}…`, async (log) => {
+      if (await updateFromRelease(version, log)) {
+        log(green(`cc-starship ${version} is installed; the status bar uses it within a minute.`));
+        log(dim("This panel is still the old version: quit (q) and open it again to use the new one."));
+      } else {
+        log(yellow(`Nothing changed. You can also download it from ${RELEASES}`));
+      }
+    });
+    update = knownUpdate();
+  };
+
   const onComponentsKey = async (key: Key) => {
     if (key === "up") row = (row - 1 + ROWS.length) % ROWS.length;
     if (key === "down") row = (row + 1) % ROWS.length;
@@ -582,6 +598,7 @@ export async function runUi(): Promise<number> {
       screen = "fonts";
       fontRow = 0;
     }
+    if (key === "enter" && name === "updates" && update) await updateNow(update);
     if (key === "enter" && name === "starship") {
       await run("Starship…", async (log) => {
         await ensureStarship(true, log);
@@ -734,6 +751,12 @@ export async function runUi(): Promise<number> {
         });
         update = knownUpdate();
       }
+    } else if (state && update && compiled) {
+      draw();
+      const answer = await prompt(
+        yellow(`Update cc-starship ${VERSION} → ${update} now? Your look and settings stay. (Y/n) `),
+      );
+      if (answer !== "no") await updateNow(update);
     }
     while (true) {
       draw();

@@ -84,9 +84,12 @@ the status bar's third line ends with **cc-starship 1.2.0** (say), and the contr
 and `cc-starship status` say it too. The check never slows the status bar: it reads the saved answer, and the check runs
 on its own. Turn it off in Components → *Check for updates*, or with `cc-starship prefs updates off`.
 
-To update, download the new file for your computer and open it the same way as the first time.
-The panel offers to replace the installed copy; your look and settings stay. From a script:
-`cc-starship-… install` does the same without asking.
+To update, open the panel (`cc-starship`): it asks *Update cc-starship 1.6.0 → 1.7.0 now?* and
+**Enter** says yes. It downloads the release for your computer, checks it against the release's
+`SHA256SUMS.txt` and installs it; your look and settings stay. Later, Enter on Components →
+*Check for updates* does the same, and from a script `cc-starship update` does it without asking.
+The status bar and an open panel keep running while the program is swapped (Windows too), and
+pick up the new one on their next start. Opening a newer downloaded file also offers to install it.
 
 ## The control panel
 
@@ -200,6 +203,7 @@ Everything the panel does, for scripts or remote machines:
 
 ```sh
 cc-starship install [--preset NAME] [--no-starship-update] [--no-hook]
+cc-starship update                          # download the newest release, check its SHA-256, install it
 cc-starship theme [NAME]                    # switch look, or show the current one
 cc-starship components [bar|shell|usage|hook|memory|terminal] [on|off]
 cc-starship prefs [language auto|en|fr-CA] [clock auto|24h|12h] [hook-from 0|50|70|90] [updates on|off]
