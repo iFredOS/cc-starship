@@ -48,9 +48,11 @@ switches looks, and uninstalls cleanly, on macOS and Windows.
    ```sh
    cd ~/Downloads
    chmod +x cc-starship-aarch64-apple-darwin
-   xattr -c cc-starship-aarch64-apple-darwin   # downloaded files are blocked until you allow them
    ./cc-starship-aarch64-apple-darwin
    ```
+
+   The Mac files are signed with a Developer ID and notarized by Apple (from 1.7.0 build 67), so
+   macOS runs them as downloaded. The first run checks with Apple online.
 
    **Windows** (Windows Terminal or PowerShell):
 
@@ -86,12 +88,22 @@ on its own. Turn it off in Components → *Check for updates*, or with `cc-stars
 
 To update, open the panel (`cc-starship`): it asks *Update cc-starship 1.6.0 → 1.7.0 now?* and
 **Enter** or **y** says yes; any other key says no. It downloads the release for your computer,
-checks it against the release's `SHA256SUMS.txt` and installs it; your look and settings stay. The
+checks it and installs it; your look and settings stay. The
 panel then reopens in the new version. Later, Enter on Components → *Check for updates* does the
 same, and from a script `cc-starship update` does it without asking (it only updates an existing
 install). The status bar keeps running while the program is swapped (Windows too) and picks up the
-new one on its next run. The checksum catches a broken download, not a tampered release. Opening a
-newer downloaded file also offers to install it.
+new one on its next run. Opening a newer downloaded file also offers to install it.
+
+**What the update checks.** Each release from 1.7.0 build 67 carries `SHA256SUMS.txt.sig`: a signature
+of its version and its `SHA256SUMS.txt`, made with a key that never leaves the maintainer's Mac. Its
+public half is built into cc-starship. The update installs nothing unless that signature checks out for
+the version it is installing, that version is newer than the running one, and the downloaded file matches
+its line in `SHA256SUMS.txt`. So a changed release, or an old one served again under a new number (a
+stolen GitHub token, say), is refused. The check is done by the program you update *from*: an update
+started by 1.7.0 build 66 or older still checks only the SHA-256. The Mac files are also signed with a
+Developer ID and notarized by Apple. To check a download yourself (`cc-starship --version` shows the build):
+`shasum -a 256 -c SHA256SUMS.txt`, and on a Mac `codesign -dv cc-starship-aarch64-apple-darwin`.
+The Windows file has no Authenticode signature yet, so SmartScreen may still warn once.
 
 ## The control panel
 
@@ -255,8 +267,9 @@ For comparison, the oh-my-posh status bar this replaced took about 94 ms on the 
 
 ## Troubleshooting
 
-- **macOS says the program "cannot be opened" or "is damaged":** that's the download block. Run
-  the `xattr -c …` line from [Install](#install), then try again.
+- **macOS says the program "cannot be opened" or "is damaged":** a file older than 1.7.0 build 67
+  isn't notarized. Run `xattr -c cc-starship-aarch64-apple-darwin` (or download the current release), then
+  try again.
 - **Windows: the first new tab after installing takes a few seconds:** Windows checks a newly
   downloaded program once. The next tabs open at the usual speed.
 - **Boxes or `?` instead of icons:** your terminal's font isn't a Nerd Font. Install one from
@@ -284,6 +297,7 @@ self-contained program per platform.
 ```sh
 deno task test     # the tests, including install/uninstall round trips in a scratch home
 deno task build    # dist/: macOS arm64 and x64, Windows x64
+deno task release  # build, then sign + notarize the Mac files, SHA256SUMS.txt and its .sig (maintainer's Mac)
 python3 bench.py   # this status bar vs the oh-my-posh one (needs a build)
 scripts/screenshots/make.sh   # regenerates docs/images from the real program (macOS)
 scripts/conpty/run.sh -k scripts/conpty/keys/smoke-panel.keys --all   # drives the panel on a Windows PC over SSH
@@ -297,6 +311,7 @@ scripts/conpty/run.sh -k scripts/conpty/keys/smoke-panel.keys --all   # drives t
 | `src/statusline.ts` | the status bar: Claude Code's JSON → Starship |
 | `src/hook.ts` · `src/memory.ts` · `src/terminal.ts` | the add-ons |
 | `src/starship.ts` · `src/fonts.ts` | Starship and Nerd Font install, update and removal |
+| `src/selfupdate.ts` · `src/signing.ts` · `scripts/release.ts` | the in-app update, release signatures, the release build |
 | `templates/` · `presets/` | Starship templates and the 15 looks; `deno task gen` embeds them |
 
 Looks come from `scripts/import_ps1_themes.py`. `scripts/preset_metrics.py` prints contrast and

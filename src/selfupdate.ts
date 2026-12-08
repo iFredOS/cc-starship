@@ -1,8 +1,11 @@
-// Updating from inside the program: download the newer release for this machine, check it against the
-// release's SHA256SUMS.txt, then let it install itself (`<new> install`), which keeps look and settings.
+// Updating from inside the program: download the newer release for this machine, check its signed
+// SHA256SUMS.txt (see signing.ts), then let it install itself (`<new> install`), which keeps look and settings.
 import { mkdirSync, renameSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import { verifyRelease } from "./signing.ts";
+import { compareVersions } from "./starship.ts";
 import { RELEASES } from "./update.ts";
+import { VERSION } from "./version.ts";
 
 /** The release file for a build target: cc-starship-<target>, plus .exe on Windows. */
 export function assetName(target = Deno.build.target, os: string = Deno.build.os): string {
@@ -58,18 +61,26 @@ async function get(url: string, stallMs = STALL_MS): Promise<Uint8Array> {
 
 /**
  * Downloads release `version`'s file for this machine into `dir` and returns its path, named
- * cc-starship-… (the name the installer wants). Throws, writing nothing, unless its SHA-256 matches
- * the release's SHA256SUMS.txt.
+ * cc-starship-… (the name the installer wants). Throws, writing nothing, unless the release's
+ * SHA256SUMS.txt carries the release key's signature (SHA256SUMS.txt.sig) and the file matches it.
  */
 export async function downloadRelease(
   version: string,
   dir: string,
-  o: { base?: string; name?: string; stallMs?: number } = {},
+  o: { base?: string; name?: string; stallMs?: number; publicKey?: string } = {},
 ): Promise<string> {
   const base = `${o.base ?? RELEASES}/download/v${version}`;
   const name = o.name ?? assetName();
   // The small sums file first: when it is missing, the big download never starts.
   const sums = await get(`${base}/SHA256SUMS.txt`, o.stallMs);
+  // A missing .sig (404) means unsigned; any other failure is reported as itself.
+  const signature = await get(`${base}/SHA256SUMS.txt.sig`, o.stallMs).catch((e) => {
+    if (e instanceof Error && e.message.endsWith("HTTP 404")) return new Uint8Array();
+    throw e;
+  });
+  if (!(await verifyRelease(version, sums, new TextDecoder().decode(signature), o.publicKey))) {
+    throw new Error(`release ${version} doesn't carry cc-starship's signature; not installed`);
+  }
   const bytes = await get(`${base}/${name}`, o.stallMs);
   const expected = new TextDecoder().decode(sums).split(/\r?\n/)
     .map((line) => line.trim().split(/\s+\*?/))
@@ -151,12 +162,16 @@ export function sweepUpdateDirs(tmp: string, now = Date.now()): void {
  * failure inside the installer may leave the new program in place with some files not yet rewritten.
  */
 export async function updateFromRelease(version: string, log: (line: string) => void): Promise<boolean> {
+  if (compareVersions(version, VERSION) <= 0) {
+    log(`cc-starship ${version} isn't newer than this one (${VERSION}); nothing changed.`);
+    return false;
+  }
   const dir = Deno.makeTempDirSync({ prefix: "cc-starship-update-" });
   sweepUpdateDirs(dirname(dir));
   try {
     log(`downloading cc-starship ${version}…`);
     const file = await downloadRelease(version, dir);
-    log("matches the release's SHA256SUMS.txt; installing…");
+    log("signature and SHA-256 checked; installing…");
     const out = await new Deno.Command(file, {
       args: ["install", "--no-starship-update"],
       stdin: "null",

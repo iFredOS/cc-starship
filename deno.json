@@ -5,7 +5,8 @@
   "tasks": {
     "gen": "deno run --allow-read --allow-write scripts/gen.ts",
     "test": "deno run --allow-read --allow-write scripts/gen.ts --check && deno test -A tests/",
-    "build": "deno task gen && deno run -A scripts/build.ts"
+    "build": "deno task gen && deno run -A scripts/build.ts",
+    "release": "deno task build && deno run -A scripts/release.ts"
   },
   "fmt": {
     "lineWidth": 110,

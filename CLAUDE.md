@@ -14,13 +14,26 @@ behavior) updates the README in the same commit:
 
 ## Release checklist
 
-1. `VERSION` in `src/app.ts` (semver: fixes → patch, features → minor).
+1. `VERSION` in `src/version.ts` (semver: fixes → patch, features → minor).
 2. `deno fmt`, `deno lint`, `deno task test` (all green), docs per above.
-3. `deno task build`; check `./dist/cc-starship-aarch64-apple-darwin --version`.
-4. `cd dist && shasum -a 256 cc-starship-* > SHA256SUMS.txt` (the three binaries only).
-5. Commit, `git tag -a vX.Y.Z`, push the tag, `gh release create vX.Y.Z --latest` with the binaries and
-   SHA256SUMS.txt. Notes: what's new, the download table, what was tested, known limits.
-6. Download one asset back with `gh release download` and check it with `shasum -c`.
+3. A code review of the changes since the last release (an Opus subagent), its findings fixed, before anything
+   is published (owner, 2026-12-08).
+4. Commit, then `deno task release` from the clean tree. It builds, signs the Mac binaries (Developer ID,
+   hardened runtime) and notarizes them, runs each one, writes SHA256SUMS.txt and signs it
+   (SHA256SUMS.txt.sig, the release key on the Studio: `~/.config/cc-starship-release/`, backed up in the
+   login keychain). Never skip it or sign by hand: an installed cc-starship refuses a release without a valid
+   .sig.
+5. `git tag -a vX.Y.Z`, push the tag, `gh release create vX.Y.Z --latest` with the three binaries,
+   SHA256SUMS.txt and SHA256SUMS.txt.sig. Notes: what's new, the download table, what was tested, known
+   limits. **Never republish a signed version**; bump the patch instead: the signature names the version, not
+   the build, so an older signed build of that version could be served again. The one allowed republish was
+   1.7.0 build 67, the first signed build (owner, 2026-12-08): `git tag -fa`, a forced tag push, and
+   `gh release upload --clobber` for all five assets.
+6. Download the assets back with `gh release download` and run `shasum -c`. Check the live .sig with the
+   program's own code:
+   `deno eval 'import { downloadRelease } from "./src/selfupdate.ts"; console.log(await
+   downloadRelease("X.Y.Z", Deno.makeTempDirSync()))'`.
+   From the next release on, also update a machine through the panel (its updater checks the signature).
 7. Update your own installed copies (on Windows, copy the new exe under a `cc-starship-…` name and run
    `install --no-starship-update`; the running program can't replace itself by name).
 

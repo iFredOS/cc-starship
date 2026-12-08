@@ -82,3 +82,13 @@ export function git(cwd: string, ...args: string[]): Deno.CommandOutput {
 export function payload(extra: Record<string, unknown> = {}, dir = Deno.makeTempDirSync()) {
   return { model: { display_name: "Opus 5.5" }, workspace: { current_dir: dir }, ...extra };
 }
+
+/** A throwaway Ed25519 key pair: the raw public key in base64 and the PKCS#8 private key bytes. */
+export async function testKeys(): Promise<{ publicKey: string; privateKey: Uint8Array }> {
+  const kp = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]) as CryptoKeyPair;
+  const raw = new Uint8Array(await crypto.subtle.exportKey("raw", kp.publicKey));
+  return {
+    publicKey: btoa(String.fromCharCode(...raw)),
+    privateKey: new Uint8Array(await crypto.subtle.exportKey("pkcs8", kp.privateKey)),
+  };
+}
