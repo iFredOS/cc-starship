@@ -1,5 +1,5 @@
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
-import { componentLines, OFF, ON, parseKeys, previewBlock } from "../src/tui.ts";
+import { answersYes, componentLines, OFF, ON, parseKeys, previewBlock } from "../src/tui.ts";
 import type { Prefs } from "../src/when.ts";
 import { stripAnsi } from "./helpers.ts";
 import { rgb } from "../src/color.ts";
@@ -144,4 +144,13 @@ Deno.test("components panel: updates are checked once a day unless switched off,
     "\n",
   );
   assert(/Check for updates\s+Off/.test(off), off);
+});
+
+Deno.test("a (Y/n) question: only y and Enter say yes; q, Esc, Ctrl-C and a closed input say no", () => {
+  assertEquals(parseKeys(new TextEncoder().encode("y")).map(answersYes), [true]);
+  assertEquals(parseKeys(new TextEncoder().encode("\r")).map(answersYes), [true]);
+  for (const k of ["n", "q", "\x1b", "\x03", "x", " "]) {
+    assertEquals(parseKeys(new TextEncoder().encode(k)).map(answersYes), [false], JSON.stringify(k));
+  }
+  assertEquals(answersYes("quit"), false); // what a closed input reads as
 });

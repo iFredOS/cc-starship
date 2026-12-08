@@ -276,6 +276,9 @@ async function readKeys(): Promise<Key[]> {
   return n === null ? ["quit"] : parseKeys(buf.subarray(0, n));
 }
 
+/** A (Y/n) question's answer: y or Enter. q, Esc, Ctrl-C or a closed input mean no. */
+export const answersYes = (key: Key): boolean => key === "yes" || key === "enter";
+
 /** One answer: the first key of the next read (keys typed before the question don't answer it). */
 const readKey = async (): Promise<Key> => (await readKeys())[0] ?? "other";
 
@@ -310,6 +313,8 @@ export async function runUi(): Promise<number> {
   const updatesOn = () => !!state && prefs.updates !== false;
   const knownUpdate = () => (updatesOn() ? newerVersion(readUpdateCache(paths.update()), VERSION) : null);
   let update = knownUpdate();
+  // Set once an update is installed: the panel closes and the new version's panel opens.
+  let reopen = false;
   // Previews render in the background, so arrow keys never wait: both Starship runs of a
   // preview at once, one git status for all looks, always the look nearest the cursor next.
   const git = gitStatus(Deno.cwd());
@@ -561,9 +566,11 @@ export async function runUi(): Promise<number> {
     await run(`Updating cc-starship to ${version}…`, async (log) => {
       if (await updateFromRelease(version, log)) {
         log(green(`cc-starship ${version} is installed; the status bar uses it within a minute.`));
-        log(dim("This panel is still the old version: quit (q) and open it again to use the new one."));
+        log(dim("The panel opens again in the new version."));
+        // This panel's code is the old version: a change made in it would write old templates.
+        reopen = true;
       } else {
-        log(yellow(`Nothing changed. You can also download it from ${RELEASES}`));
+        log(yellow(`The update didn't finish (see above). Try again, or download it from ${RELEASES}`));
       }
     });
     update = knownUpdate();
@@ -681,7 +688,7 @@ export async function runUi(): Promise<number> {
           const keep = await prompt(
             yellow(`Usage for Claude ${HOOK_COST}, so Claude knows your limits. Keep it on? (Y/n) `),
           );
-          components = { ...components, hook: keep !== "no" };
+          components = { ...components, hook: answersYes(keep) };
         }
         await run("Installing…", async (log) => {
           await doInstall(p.id, true, log, components, prefs);
@@ -743,7 +750,7 @@ export async function runUi(): Promise<number> {
           `Update the installed cc-starship ${installed} → ${VERSION}? Your look and settings stay. (Y/n) `,
         ),
       );
-      if (answer !== "no") {
+      if (answersYes(answer)) {
         const theme = state.theme;
         await run("Updating…", async (log) => {
           await doInstall(theme, false, log, components, prefs);
@@ -756,15 +763,18 @@ export async function runUi(): Promise<number> {
       const answer = await prompt(
         yellow(`Update cc-starship ${VERSION} → ${update} now? Your look and settings stay. (Y/n) `),
       );
-      if (answer !== "no") await updateNow(update);
+      if (answersYes(answer)) await updateNow(update);
     }
-    while (true) {
+    while (!reopen) {
       draw();
       idle = true;
       const keys = await readKeys();
       idle = false;
       message = ""; // shown until the next key
-      for (const key of keys) if (await handle(key)) return 0;
+      for (const key of keys) {
+        if (await handle(key)) return 0;
+        if (reopen) break;
+      }
     }
   } finally {
     try {
@@ -779,4 +789,10 @@ export async function runUi(): Promise<number> {
       // a preview still finishing; the system cleans its temp folder
     }
   }
+  // Reached only after an update: hand the terminal to the newly installed program's panel.
+  generation++; // previews still rendering here stop
+  const bin = readInstalled()?.bin;
+  if (!bin) return 0;
+  const child = new Deno.Command(bin, { stdin: "inherit", stdout: "inherit", stderr: "inherit" }).spawn();
+  return (await child.status).code;
 }

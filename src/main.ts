@@ -43,7 +43,15 @@ import {
 } from "./starship.ts";
 import { readAccountEmail, renderBar } from "./statusline.ts";
 import { runUi } from "./tui.ts";
-import { checkForUpdate, checkInBackground, newerVersion, readUpdateCache, RELEASES } from "./update.ts";
+import {
+  checkForUpdate,
+  checkInBackground,
+  lookUpLatest,
+  newerVersion,
+  readUpdateCache,
+  RELEASES,
+  saveUpdateCheck,
+} from "./update.ts";
 import { usageOutput, usageText } from "./usage.ts";
 import { DEFAULT_HOOK_FROM, DEFAULT_PREFS, HOOK_FROM_CHOICES, type Prefs, resolvePrefs } from "./when.ts";
 
@@ -302,12 +310,26 @@ export async function main(args: string[]): Promise<number> {
       return 0;
     }
     case "update": {
-      const latest = await checkForUpdate(paths.update());
-      if (!latest || !newerVersion(readUpdateCache(paths.update()), VERSION)) {
+      // Updating an install, never making one: `install` asks which parts, this doesn't.
+      if (!readInstalled()) {
         console.log(
-          latest ? `cc-starship ${VERSION} is the newest.` : "Couldn't reach GitHub; nothing changed.",
+          "cc-starship isn't installed: run `cc-starship install` (or `cc-starship` for the panel).",
         );
-        return latest ? 0 : 1;
+        return 1;
+      }
+      const latest = await lookUpLatest();
+      if (latest === undefined) {
+        console.log("Couldn't reach GitHub; nothing changed.");
+        return 1;
+      }
+      saveUpdateCheck(paths.update(), latest);
+      if (latest === null) {
+        console.log(`GitHub shows no release of cc-starship; ${VERSION} stays.`);
+        return 1;
+      }
+      if (!newerVersion(readUpdateCache(paths.update()), VERSION)) {
+        console.log(`cc-starship ${VERSION} is the newest.`);
+        return 0;
       }
       return (await updateFromRelease(latest, log)) ? 0 : 1;
     }

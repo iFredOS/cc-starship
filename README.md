@@ -85,11 +85,13 @@ and `cc-starship status` say it too. The check never slows the status bar: it re
 on its own. Turn it off in Components → *Check for updates*, or with `cc-starship prefs updates off`.
 
 To update, open the panel (`cc-starship`): it asks *Update cc-starship 1.6.0 → 1.7.0 now?* and
-**Enter** says yes. It downloads the release for your computer, checks it against the release's
-`SHA256SUMS.txt` and installs it; your look and settings stay. Later, Enter on Components →
-*Check for updates* does the same, and from a script `cc-starship update` does it without asking.
-The status bar and an open panel keep running while the program is swapped (Windows too), and
-pick up the new one on their next start. Opening a newer downloaded file also offers to install it.
+**Enter** or **y** says yes; any other key says no. It downloads the release for your computer,
+checks it against the release's `SHA256SUMS.txt` and installs it; your look and settings stay. The
+panel then reopens in the new version. Later, Enter on Components → *Check for updates* does the
+same, and from a script `cc-starship update` does it without asking (it only updates an existing
+install). The status bar keeps running while the program is swapped (Windows too) and picks up the
+new one on its next run. The checksum catches a broken download, not a tampered release. Opening a
+newer downloaded file also offers to install it.
 
 ## The control panel
 

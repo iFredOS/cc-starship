@@ -2,6 +2,7 @@ import { assert, assertEquals } from "@std/assert";
 import { join } from "node:path";
 import {
   checkDue,
+  lookUpLatest,
   newerVersion,
   offerUpdate,
   parseVersionOutput,
@@ -68,4 +69,28 @@ Deno.test("update: an installed copy's version is read from old and new --versio
   );
   assertEquals(parseVersionOutput("starship 1.27.0\n"), null, "another program");
   assertEquals(parseVersionOutput(""), null);
+});
+
+Deno.test("latest release: a redirect names it, a 404 says none, anything else counts as unreachable (review C)", async () => {
+  const answers: Record<string, Response> = {
+    "/a/latest": new Response(null, { status: 302, headers: { location: "/a/releases/tag/v1.8.0" } }),
+    "/b/latest": new Response("not found", { status: 404 }),
+    "/c/latest": new Response("rate limited", { status: 429 }),
+    "/d/latest": new Response("down", { status: 503 }),
+    "/e/latest": new Response("<html>hotel wifi login</html>", { status: 200 }),
+    "/f/latest": new Response(null, { status: 302, headers: { location: "http://wifi.example/login" } }),
+    "/g/latest": new Response(null, { status: 302, headers: { location: "/g/releases" } }),
+  };
+  const server = Deno.serve({ port: 0, hostname: "127.0.0.1", onListen: () => {} }, (req) => {
+    return answers[new URL(req.url).pathname] ?? new Response("?", { status: 500 });
+  });
+  const at = (p: string) => `http://127.0.0.1:${server.addr.port}/${p}`;
+  try {
+    assertEquals(await lookUpLatest(at("a")), "1.8.0");
+    assertEquals(await lookUpLatest(at("b")), null);
+    assertEquals(await lookUpLatest(at("g")), null, "no release: GitHub shows the list");
+    for (const p of ["c", "d", "e", "f"]) assertEquals(await lookUpLatest(at(p)), undefined, p);
+  } finally {
+    await server.shutdown();
+  }
 });

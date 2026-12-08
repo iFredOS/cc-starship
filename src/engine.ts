@@ -930,16 +930,22 @@ const STARTUP_CACHES = ["deno-compile-cc-starship*.cache", "deno-compile-starshi
 
 function removeInstallDir(): void {
   const dir = installDir();
-  const running = isWindows && runningFromInstallDir();
-  if (running) {
+  let locked = isWindows && runningFromInstallDir();
+  if (locked) {
     // Windows keeps the running exe locked: remove everything else now.
     for (const entry of Deno.readDirSync(dir)) {
       if (entry.name !== "bin") Deno.removeSync(join(dir, entry.name), { recursive: true });
     }
   } else {
-    Deno.removeSync(dir, { recursive: true });
+    try {
+      Deno.removeSync(dir, { recursive: true });
+    } catch (e) {
+      // On Windows an older panel may still run from a renamed-aside cc-starship.exe.old-…: retried after exit.
+      if (!isWindows) throw e;
+      locked = true;
+    }
   }
-  afterExit(running ? dir : null);
+  afterExit(locked ? dir : null);
 }
 
 /**

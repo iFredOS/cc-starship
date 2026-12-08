@@ -19,10 +19,13 @@ export function projectFolder(cwd: string): string {
   return cwd.replace(/[^A-Za-z0-9]/g, "-");
 }
 
-/** One line, control characters out, at most MAX_TEXT characters. */
+/**
+ * One line, at most MAX_TEXT characters. Control characters become spaces; invisible ones (zero-width,
+ * bidi overrides, Unicode tags) go: Claude reads them, a person checking the hub's file doesn't see them.
+ */
 function oneLine(text: string): string {
-  // deno-lint-ignore no-control-regex -- control characters are what this removes
-  const clean = text.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim();
+  const clean = text.replace(/\p{Cc}/gu, " ").replace(/[\p{Cf}\uFE00-\uFE0F\u{E0100}-\u{E01EF}]/gu, "")
+    .replace(/\s+/g, " ").trim();
   return clean.length > MAX_TEXT ? `${clean.slice(0, MAX_TEXT - 1)}…` : clean;
 }
 

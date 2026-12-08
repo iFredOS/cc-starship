@@ -73,20 +73,31 @@ export function tagFromLocation(location: string | null): string | null {
   return location?.match(/\/releases\/tag\/v?(\d+\.\d+\.\d+)$/)?.[1] ?? null;
 }
 
-/** Asks GitHub for the newest release and saves the answer (undefined when unreachable). */
-export async function checkForUpdate(file: string): Promise<string | null> {
-  let latest: string | null | undefined;
+/**
+ * GitHub's newest release: null when it shows none (a 404), undefined when it can't be reached or
+ * answers anything else (a rate limit, an outage, a Wi-Fi login page), so the cached answer stays.
+ */
+export async function lookUpLatest(releases = RELEASES): Promise<string | null | undefined> {
   try {
-    const res = await fetch(`${RELEASES}/latest`, {
+    const res = await fetch(`${releases}/latest`, {
       method: "HEAD",
       redirect: "manual",
       signal: AbortSignal.timeout(5000),
     });
-    latest = tagFromLocation(res.headers.get("location"));
+    await res.body?.cancel();
+    if (res.status === 404) return null;
+    if (res.status < 300 || res.status >= 400) return undefined;
+    // With no release GitHub redirects to the releases list; a redirect elsewhere is a login page.
+    const location = res.headers.get("location") ?? "";
+    return tagFromLocation(location) ?? (/\/releases\/?$/.test(location) ? null : undefined);
   } catch {
-    latest = undefined;
+    return undefined;
   }
-  saveUpdateCheck(file, latest);
+}
+
+/** Asks GitHub for the newest release and saves the answer (the cached one when unreachable). */
+export async function checkForUpdate(file: string): Promise<string | null> {
+  saveUpdateCheck(file, await lookUpLatest());
   return readUpdateCache(file)?.latest ?? null;
 }
 

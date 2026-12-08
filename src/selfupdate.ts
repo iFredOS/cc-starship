@@ -14,13 +14,46 @@ async function sha256(bytes: Uint8Array): Promise<string> {
   return [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-async function get(url: string): Promise<Uint8Array> {
-  const res = await fetch(url, { signal: AbortSignal.timeout(120_000) });
-  if (!res.ok) {
-    await res.body?.cancel();
-    throw new Error(`${url}: HTTP ${res.status}`);
+/** Waiting longer than this for the next piece of a download gives up (a slow line still finishes). */
+const STALL_MS = 30_000;
+
+/** The whole body of `url`; gives up when the server sends nothing for `stallMs`. */
+async function get(url: string, stallMs = STALL_MS): Promise<Uint8Array> {
+  const abort = new AbortController();
+  let timer = setTimeout(() => abort.abort(), stallMs);
+  const fresh = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => abort.abort(), stallMs);
+  };
+  try {
+    const res = await fetch(url, { signal: abort.signal });
+    fresh(); // the stall clock starts again for the body
+    if (!res.ok) {
+      await res.body?.cancel();
+      throw new Error(`${url}: HTTP ${res.status}`);
+    }
+    const parts: Uint8Array[] = [];
+    let size = 0;
+    for await (const part of res.body ?? []) {
+      fresh();
+      parts.push(part);
+      size += part.length;
+    }
+    const bytes = new Uint8Array(size);
+    let at = 0;
+    for (const part of parts) {
+      bytes.set(part, at);
+      at += part.length;
+    }
+    return bytes;
+  } catch (e) {
+    if (abort.signal.aborted) {
+      throw new Error(`${url}: the download stopped (nothing for ${stallMs / 1000} s)`);
+    }
+    throw e;
+  } finally {
+    clearTimeout(timer);
   }
-  return new Uint8Array(await res.arrayBuffer());
 }
 
 /**
@@ -31,11 +64,13 @@ async function get(url: string): Promise<Uint8Array> {
 export async function downloadRelease(
   version: string,
   dir: string,
-  o: { base?: string; name?: string } = {},
+  o: { base?: string; name?: string; stallMs?: number } = {},
 ): Promise<string> {
   const base = `${o.base ?? RELEASES}/download/v${version}`;
   const name = o.name ?? assetName();
-  const [bytes, sums] = await Promise.all([get(`${base}/${name}`), get(`${base}/SHA256SUMS.txt`)]);
+  // The small sums file first: when it is missing, the big download never starts.
+  const sums = await get(`${base}/SHA256SUMS.txt`, o.stallMs);
+  const bytes = await get(`${base}/${name}`, o.stallMs);
   const expected = new TextDecoder().decode(sums).split(/\r?\n/)
     .map((line) => line.trim().split(/\s+\*?/))
     .find(([, file]) => file === name)?.[0]?.toLowerCase();
@@ -50,13 +85,16 @@ export async function downloadRelease(
 /**
  * Puts `source` at `bin` without writing into the file a running program may be using: a copy next
  * to it, then a rename over it. Windows won't rename over a running .exe, so there the old one is
- * first renamed aside (allowed while it runs) and removed on a later update.
+ * first renamed aside (allowed while it runs) and removed on a later update. Copies a failed swap
+ * left behind (`.new-…`) go too.
  */
 export function replaceBinary(source: string, bin: string): void {
   const dir = dirname(bin);
   mkdirSync(dir, { recursive: true });
+  const fresh = `${bin}.new-${Deno.pid}`;
   for (const entry of Deno.readDirSync(dir)) {
-    if (entry.name.startsWith(`${basename(bin)}.old-`)) {
+    const leftover = [".old-", ".new-"].some((tail) => entry.name.startsWith(`${basename(bin)}${tail}`));
+    if (leftover && join(dir, entry.name) !== fresh) {
       try {
         Deno.removeSync(join(dir, entry.name));
       } catch {
@@ -64,7 +102,6 @@ export function replaceBinary(source: string, bin: string): void {
       }
     }
   }
-  const fresh = `${bin}.new-${Deno.pid}`;
   Deno.copyFileSync(source, fresh);
   if (Deno.build.os !== "windows") Deno.chmodSync(fresh, 0o755);
   try {
@@ -76,22 +113,50 @@ export function replaceBinary(source: string, bin: string): void {
     try {
       renameSync(fresh, bin);
     } catch (e2) {
-      renameSync(aside, bin);
+      try {
+        renameSync(aside, bin);
+      } catch {
+        throw new Error(
+          `couldn't put the new cc-starship in place (${e2 instanceof Error ? e2.message : e2}); ` +
+            `the previous one is now ${aside}: rename it back to ${basename(bin)}`,
+        );
+      }
       throw e2;
     }
   }
 }
 
+/** Removes `cc-starship-update-*` folders in `tmp` older than a day (Windows may keep one locked). */
+export function sweepUpdateDirs(tmp: string, now = Date.now()): void {
+  try {
+    for (const entry of Deno.readDirSync(tmp)) {
+      if (!entry.isDirectory || !entry.name.startsWith("cc-starship-update-")) continue;
+      const path = join(tmp, entry.name);
+      try {
+        if (now - (Deno.statSync(path).mtime?.getTime() ?? now) > 86_400_000) {
+          Deno.removeSync(path, { recursive: true });
+        }
+      } catch {
+        // still locked or already gone
+      }
+    }
+  } catch {
+    // no temp folder to look in
+  }
+}
+
 /**
  * Downloads release `version` and runs its installer, which keeps the look and settings. Returns
- * false (after logging why) when anything fails; the installed program is then unchanged.
+ * false (after logging why) when anything fails. A failed download or check changes nothing; a
+ * failure inside the installer may leave the new program in place with some files not yet rewritten.
  */
 export async function updateFromRelease(version: string, log: (line: string) => void): Promise<boolean> {
   const dir = Deno.makeTempDirSync({ prefix: "cc-starship-update-" });
+  sweepUpdateDirs(dirname(dir));
   try {
     log(`downloading cc-starship ${version}…`);
     const file = await downloadRelease(version, dir);
-    log("SHA-256 checked; installing…");
+    log("matches the release's SHA256SUMS.txt; installing…");
     const out = await new Deno.Command(file, {
       args: ["install", "--no-starship-update"],
       stdin: "null",
@@ -108,7 +173,7 @@ export async function updateFromRelease(version: string, log: (line: string) => 
     try {
       Deno.removeSync(dir, { recursive: true });
     } catch {
-      // Windows keeps a just-run .exe locked for a moment; the temp folder gets cleaned later
+      // Windows keeps a just-run .exe locked for a moment: the next update's sweepUpdateDirs removes it
     }
   }
 }

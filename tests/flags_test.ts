@@ -131,3 +131,18 @@ Deno.test("a session id that isn't a UUID: only the project file is read", () =>
   writeProject(dir, [flag("p", "project flag")]);
   assertEquals(run(dir, join(tempDir(), "t.json"), "../../etc/x").lines, ["⚑ budget: project flag"]);
 });
+
+Deno.test("flag text: invisible and bidi characters are taken out (review 1.7.0, #10)", () => {
+  const dir = hub();
+  // a right-to-left override, a zero-width space, Unicode tag characters, a C1 control
+  const hidden = (...cps: number[]) => String.fromCodePoint(...cps);
+  writeSession(dir, [
+    flag(
+      "a",
+      `over${hidden(0x202e)}budget${hidden(0x200b)} now${hidden(0xe0041, 0xe0042, 0xfe0f, 0xe0100)}${
+        hidden(0x85)
+      }!`,
+    ),
+  ]);
+  assertEquals(run(dir).lines, ["⚑ budget: overbudget now !"]);
+});
