@@ -14,7 +14,7 @@ Deno.test("full payload shows every segment", () => {
   for (
     const s of [
       "✻ Opus 5.5",
-      "◐ Medium",
+      "◐ medium",
       "\uf02b v2.1.290",
       "\uf007 you@example.com",
       "\uf07b /tmp",
@@ -39,6 +39,17 @@ Deno.test("minimal payload keeps caps and hides optional segments", () => {
   for (const line of out.split("\n")) {
     assert(line.startsWith(CAP_START) && line.trimEnd().endsWith(CAP_END), line);
   }
+});
+
+Deno.test("effort shows Claude Code's own names and symbols", () => {
+  const symbols = { low: "○", medium: "◐", high: "●", xhigh: "◉", max: "◈" };
+  for (const [level, symbol] of Object.entries(symbols)) {
+    assertStringIncludes(plain(payload({ effort: { level } })), `${symbol} ${level}`);
+  }
+});
+
+Deno.test("an effort level this version doesn't know still shows its name", () => {
+  assertStringIncludes(plain(payload({ effort: { level: "turbo" } })), "turbo");
 });
 
 Deno.test("model names lose the context suffix", () => {

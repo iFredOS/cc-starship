@@ -3,6 +3,15 @@
 Each release lists what people can see or do. `cc-starship --version` prints the exact build:
 `cc-starship 1.3.3 (52 · 1a2b3c4) release · macOS 27.3 arm64` (version, build number, commit).
 
+## 1.7.1 (2026-12-23)
+
+- **Effort levels read as in Claude Code's `/effort`:** `○ low`, `◐ medium`, `● high`, `◉ xhigh`, `◈ max`. The
+  bar said `◎ xHigh` and `◆ Max`, with capitals on the others.
+- The Ultracode level is gone. Since Claude Code 2.1.284 Ultracode is a switch that works at any level, and
+  Claude Code doesn't tell status bars whether it's on.
+
+Releases 1.5.0 to 1.7.0 are described on the [releases page](https://github.com/iFredOS/cc-starship/releases).
+
 ## 1.4.1 (2026-11-25)
 
 - `cc-starship usage` typed at a terminal ends its line, so zsh no longer shows a highlighted `%` after it.

@@ -59,14 +59,8 @@ const ICON = {
   update: "\uf0aa",
 };
 
-const EFFORT: Record<string, { icon: string; label: string }> = {
-  low: { icon: "○", label: "Low" },
-  medium: { icon: "◐", label: "Medium" },
-  high: { icon: "●", label: "High" },
-  xhigh: { icon: "◎", label: "xHigh" },
-  max: { icon: "◆", label: "Max" },
-  ultracode: { icon: "✦", label: "Ultracode" },
-};
+/** Claude Code's own symbol for each effort level (since 2.1.111); names are shown as it sends them. */
+const EFFORT: Record<string, string> = { low: "○", medium: "◐", high: "●", xhigh: "◉", max: "◈" };
 
 function cleanModelName(displayName?: string, id?: string): string {
   if (displayName?.trim()) return displayName.replace(/\s*\([^)]*\)/g, "").replace(/^claude\s+/i, "").trim();
@@ -305,7 +299,7 @@ export function buildBar(j: Json, opts: BarOptions): { dir: string; vars: Record
   const ctx = j.context_window ?? {};
   const cost = j.cost ?? {};
   const limits = j.rate_limits ?? {};
-  const effort = EFFORT[String(j.effort?.level ?? "").toLowerCase()];
+  const effort = String(j.effort?.level ?? "");
   const fiveHour = limits.five_hour;
   const sevenDay = limits.seven_day;
   const git = opts.git ?? gitStatus(dir);
@@ -334,7 +328,7 @@ export function buildBar(j: Json, opts: BarOptions): { dir: string; vars: Record
   const line1 = fit(
     {
       model: `${accent("✻")} ${cleanModelName(j.model?.display_name, j.model?.id)}`,
-      effort: effort ? `${accent(effort.icon)} ${effort.label}` : j.effort?.level,
+      effort: EFFORT[effort] ? `${accent(EFFORT[effort])} ${effort}` : effort,
       version: j.version && `${ICON.version} v${j.version}`,
       account: opts.accountEmail && `${ICON.account} ${opts.accountEmail}`,
     },

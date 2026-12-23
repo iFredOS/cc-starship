@@ -156,6 +156,11 @@ line 3 shows the hub's figure instead: `(≈4.2 pts)` on a plan (1 point = 1% of
 `$`) when the hub's last scan is late. While the hub hasn't priced the session, it shows
 `(Claude Code $737.88)`. Without that folder nothing changes.
 
+**The effort level** has the names and symbols of Claude Code's `/effort`: `○ low`, `◐ medium`,
+`● high`, `◉ xhigh`, `◈ max`. Ultracode isn't a level: since Claude Code 2.1.284 it's a separate switch
+that works at any level. Claude Code doesn't tell status bars whether it's on, so the bar can't show it;
+Claude Code shows its own `ultracode` tag above the input box.
+
 **Percentages are chips** with powerline arrows at both ends, so they flow with the bar. Below
 70% the chip is a calm shade of its segment. **Warnings stand out:** at 70% it turns amber, at 90%
 red with ▲. Where amber or red would nearly match the segment's own color (Nord's yellow 5-hour
