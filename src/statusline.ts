@@ -293,6 +293,29 @@ function saveUsage(file: string, fiveHour?: Json, sevenDay?: Json): boolean {
   }
 }
 
+/**
+ * The tokens at which "100%" is reached. Claude Code (2.1.336 on) counts the percentage up to the
+ * auto-compact point but doesn't send that point, only the model's full window. The percentage is a
+ * whole number, so tokens and percentage leave a range: the full window if it's in there (auto-compact
+ * off), else the one round number that is. Null when the range is too wide to tell.
+ */
+export function contextLimit(ctx: Json): number | null {
+  const tokens = Number(ctx.total_input_tokens) || 0, pct = Number(ctx.used_percentage) || 0;
+  if (tokens <= 0 || pct <= 0 || pct >= 100) return null;
+  const from = tokens * 100 / (pct + 0.5), to = tokens * 100 / (pct - 0.5);
+  const size = Number(ctx.context_window_size) || 0;
+  if (size >= from && size <= to) return size;
+  for (const step of [100_000, 50_000, 10_000]) {
+    const first = Math.ceil(from / step) * step;
+    if (first + step <= to) return null;
+    if (first <= to) return first;
+  }
+  return Math.round(tokens * 100 / pct / 1000) * 1000;
+}
+
+/** 400000 as "400K", 1000000 as "1M": a limit is a round number, unlike the tokens used. */
+const formatLimit = (n: number) => (n >= 1e6 ? `${+(n / 1e6).toFixed(2)}M` : `${Math.round(n / 1e3)}K`);
+
 /** The CC_* env vars for one render, and the directory to run Starship in. */
 export function buildBar(j: Json, opts: BarOptions): { dir: string; vars: Record<string, string> } {
   const dir = j.workspace?.current_dir || j.cwd || home();
@@ -348,15 +371,21 @@ export function buildBar(j: Json, opts: BarOptions): { dir: string; vars: Record
     budget,
   ).slice(1);
 
+  const limit = contextLimit(ctx);
+  const contextUsed = `${ICON.context} CTX ${percent(ctx.used_percentage)}`;
+  const tokensAndCost = `${formatTokens(ctx.total_input_tokens ?? 0)} (${
+    costLabel(Number(cost.total_cost_usd) || 0, j.session_id, opts.costDir, Date.now())
+  })`;
+  const contextShort = `${contextUsed} / ${tokensAndCost}`;
   const line3 = fit({
-    context: `${ICON.context} CTX ${percent(ctx.used_percentage)} / ${
-      formatTokens(ctx.total_input_tokens ?? 0)
-    } (${costLabel(Number(cost.total_cost_usd) || 0, j.session_id, opts.costDir, Date.now())})`,
+    context: limit ? `${contextUsed} of ${formatLimit(limit)} · ${tokensAndCost}` : contextShort,
     fiveHour: fiveHourUsage &&
       fiveHourUsage + formatReset(fiveHour.resets_at, prefs, fiveHour.used_percentage >= 100 ? " · " : " "),
     sevenDay: sevenDayUsage && sevenDayUsage + formatReset(sevenDay.resets_at, prefs),
     update: opts.update && `${accent(ICON.update)} cc-starship ${opts.update}`,
-  }, [{ update: null }, { sevenDay: sevenDayUsage }, { fiveHour: fiveHourUsage }, { sevenDay: null }, {
+  }, [{ update: null }, { context: contextShort }, { sevenDay: sevenDayUsage }, { fiveHour: fiveHourUsage }, {
+    sevenDay: null,
+  }, {
     fiveHour: null,
   }], budget);
 

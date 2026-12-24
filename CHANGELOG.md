@@ -3,6 +3,14 @@
 Each release lists what people can see or do. `cc-starship --version` prints the exact build:
 `cc-starship 1.3.3 (52 · 1a2b3c4) release · macOS 27.3 arm64` (version, build number, commit).
 
+## 1.8.0
+
+- **Enter on Components → _Check for updates_ checks GitHub right away.** It says when you have the newest
+  version, and offers the update when you don't. It used to do nothing until the daily check had found one.
+- **The context percentage shows its limit:** `34% of 400K · 136.0K`. Since Claude Code 2.1.336 the percentage
+  counts to the point where the conversation is compacted, not to the model's full window. The limit is the
+  first thing line 3 drops in a narrow window, after the update notice.
+
 ## 1.7.1 (2026-12-23)
 
 - **Effort levels read as in Claude Code's `/effort`:** `○ low`, `◐ medium`, `● high`, `◉ xhigh`, `◈ max`. The

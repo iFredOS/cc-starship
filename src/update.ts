@@ -101,6 +101,21 @@ export async function checkForUpdate(file: string): Promise<string | null> {
   return readUpdateCache(file)?.latest ?? null;
 }
 
+/** A check asked for by hand: looks right away, saves the answer, and says what to tell the user. */
+export async function checkNow(
+  file: string,
+  current: string,
+  lookUp: () => Promise<string | null | undefined> = lookUpLatest,
+): Promise<{ newer: string | null; message: string }> {
+  const latest = await lookUp();
+  saveUpdateCheck(file, latest);
+  const newer = newerVersion(readUpdateCache(file), current);
+  if (newer) return { newer, message: "" };
+  if (latest === undefined) return { newer, message: "Couldn't reach GitHub; try again later." };
+  if (latest === null) return { newer, message: `GitHub shows no release; ${current} stays.` };
+  return { newer, message: `cc-starship ${current} is the newest.` };
+}
+
 /**
  * When a check is due, starts one in a background process (`<bin> check-update`) and
  * returns at once. The due time is moved first, so status bar renders meanwhile don't

@@ -2,7 +2,7 @@ import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { join } from "node:path";
 import { contrast, mix } from "../src/color.ts";
 import { allPresets, findPreset } from "../src/presets.ts";
-import { buildBar, calmChip, chipFor } from "../src/statusline.ts";
+import { buildBar, calmChip, chipFor, contextLimit } from "../src/statusline.ts";
 import { formatWhen } from "../src/when.ts";
 import { bar, barWith, fixture, git, now, payload, plain, stripAnsi, tempDir } from "./helpers.ts";
 
@@ -19,7 +19,7 @@ Deno.test("full payload shows every segment", () => {
       "\uf007 you@example.com",
       "\uf07b /tmp",
       "\uf440 +156/−23 · \uf017 2h21m",
-      "\uf1c0 CTX \u{e0b0} 8% \u{e0b0} / 15.5K ($1.23)",
+      "\uf1c0 CTX \u{e0b0} 8% \u{e0b0} of 200K · 15.5K ($1.23)",
       "\uf252 5h \u{e0b0} 42% \u{e0b0}",
       "\uf073 7d \u{e0b0} 13% \u{e0b0}",
     ]
@@ -50,6 +50,41 @@ Deno.test("effort shows Claude Code's own names and symbols", () => {
 
 Deno.test("an effort level this version doesn't know still shows its name", () => {
   assertStringIncludes(plain(payload({ effort: { level: "turbo" } })), "turbo");
+});
+
+Deno.test("the context limit is worked out from the percentage and the tokens", () => {
+  const limit = (tokens: number, pct: number, size: number | undefined = 1_000_000) =>
+    contextLimit({ total_input_tokens: tokens, used_percentage: pct, context_window_size: size });
+  // Real sessions: a 1M model compacting at 400K, at 1M, and at a 200K set with /autocompact.
+  assertEquals(limit(275_932, 69), 400_000);
+  assertEquals(limit(89_251, 22), 400_000);
+  assertEquals(limit(567_572, 57), 1_000_000);
+  assertEquals(limit(76_639, 8), 1_000_000);
+  assertEquals(limit(50_222, 25), 200_000);
+  assertEquals(limit(125_000, 50), 250_000);
+  assertEquals(limit(15_500, 8, 200_000), 200_000);
+});
+
+Deno.test("no context limit is shown when the numbers don't settle it", () => {
+  const limit = (tokens: number, pct: number, size: number | undefined = 1_000_000) =>
+    contextLimit({ total_input_tokens: tokens, used_percentage: pct, context_window_size: size });
+  assertEquals(limit(0, 0), null);
+  assertEquals(limit(4_000, 1), null, "1% of anything from 267K to 800K");
+  assertEquals(limit(430_000, 100), null, "100% is a ceiling, so it says nothing about the limit");
+  assertEquals(contextLimit({}), null);
+  assertEquals(contextLimit({ total_input_tokens: null, used_percentage: null }), null);
+});
+
+Deno.test("the context limit goes before the reset times when the window is narrow", () => {
+  const j = payload({
+    context_window: { used_percentage: 34, total_input_tokens: 136_000, context_window_size: 1_000_000 },
+    rate_limits: { five_hour: { used_percentage: 42, resets_at: now() + 5400 } },
+  });
+  const line3 = (columns?: number) => plain(j, { columns }).split("\n")[2];
+  assertStringIncludes(line3(), "34% \u{e0b0} of 400K · 136.0K ($0.00)");
+  const narrow = line3([...line3()].length - 1);
+  assertStringIncludes(narrow, "34% \u{e0b0} / 136.0K ($0.00)");
+  assert(/5h . 42% . \S/.test(narrow), narrow);
 });
 
 Deno.test("model names lose the context suffix", () => {

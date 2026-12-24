@@ -89,8 +89,8 @@ on its own. Turn it off in Components → *Check for updates*, or with `cc-stars
 To update, open the panel (`cc-starship`): it asks *Update cc-starship 1.6.0 → 1.7.0 now?* and
 **Enter** or **y** says yes; any other key says no. It downloads the release for your computer,
 checks it and installs it; your look and settings stay. The
-panel then reopens in the new version. Later, Enter on Components → *Check for updates* does the
-same, and from a script `cc-starship update` does it without asking (it only updates an existing
+panel then reopens in the new version. Enter on Components → *Check for updates* looks at GitHub right
+away, says when you have the newest, and otherwise offers the update the same way; and from a script `cc-starship update` does it without asking (it only updates an existing
 install). The status bar keeps running while the program is swapped (Windows too) and picks up the
 new one on its next run. Opening a newer downloaded file also offers to install it.
 
@@ -143,7 +143,7 @@ The status bar and the prompt always change together.
 |---|---|
 | 1 | model · effort level · Claude Code version · signed-in account |
 | 2 | folder · branch or worktree (↑ ahead, ↓ behind, `*` uncommitted, `󰙅 2 more` when the repo has other worktrees) · lines added/removed · session time |
-| 3 | context used, tokens and cost · 5-hour limit · 7-day limit, each with its reset time · a newer cc-starship, when there is one (see [Updating](#updating)) |
+| 3 | context used and its limit, tokens and cost · 5-hour limit · 7-day limit, each with its reset time · a newer cc-starship, when there is one (see [Updating](#updating)) |
 
 Reset times read naturally and stay short: today shows the time (`2:38AM`), another day this week
 its weekday (`Tue 1:08AM`), later the date (`Oct 30 6PM`). In French: `mar. 1h08`, `30 oct. 18h`.
@@ -155,6 +155,12 @@ line 3 shows the hub's figure instead: `(≈4.2 pts)` on a plan (1 point = 1% of
 `($458.40 API credits)` for a session signed in with an API key. `≥` replaces `≈` (or comes before the
 `$`) when the hub's last scan is late. While the hub hasn't priced the session, it shows
 `(Claude Code $737.88)`. Without that folder nothing changes.
+
+**The context percentage counts to where Claude Code compacts the conversation**, not to the model's full
+window: `34% of 400K · 136.0K` is 136,000 tokens used of the 400,000 it compacts at (Claude Code 2.1.336
+or newer; `/autocompact` changes that point). Claude Code doesn't send the limit, so the bar works it out
+from the percentage and the tokens, and leaves it out while they can't settle it (the first 1 or 2%) and
+at 100%.
 
 **The effort level** has the names and symbols of Claude Code's `/effort`: `○ low`, `◐ medium`,
 `● high`, `◉ xhigh`, `◈ max`. Ultracode isn't a level: since Claude Code 2.1.284 it's a separate switch

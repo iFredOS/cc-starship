@@ -33,6 +33,7 @@ import { gitStatus } from "./statusline.ts";
 import {
   checkDue,
   checkForUpdate,
+  checkNow,
   newerVersion,
   offerUpdate,
   readUpdateCache,
@@ -214,7 +215,7 @@ export function componentLines(info: PanelInfo, selected: number, theme = defaul
         : `On   ${
           info.update
             ? yellow(`${info.update} available: Enter updates`)
-            : dim("once a day, in the background")
+            : dim("once a day, in the background; Enter checks now")
         }`
     }`,
   ];
@@ -576,6 +577,25 @@ export async function runUi(): Promise<number> {
     update = knownUpdate();
   };
 
+  /** Enter on "Check for updates": looks at GitHub now, and offers what it finds. */
+  const checkAndUpdate = async () => {
+    if (!state) {
+      message = yellow("Install first: pick a look on the Looks tab.");
+      return;
+    }
+    const offered = update;
+    write(`\r\n\r\n${dim("Checking GitHub…")}`);
+    const { newer, message: answer } = await checkNow(paths.update(), VERSION);
+    update = knownUpdate();
+    message = newer ? "" : answer.startsWith("Couldn't") ? yellow(answer) : green(answer);
+    // The row already said "Enter updates" for this version: Enter was the yes.
+    if (newer && newer !== offered) {
+      const question = `Update cc-starship ${VERSION} → ${newer} now? Your look and settings stay. (Y/n) `;
+      if (!answersYes(await prompt(yellow(question)))) return;
+    }
+    if (newer) await updateNow(newer);
+  };
+
   const onComponentsKey = async (key: Key) => {
     if (key === "up") row = (row - 1 + ROWS.length) % ROWS.length;
     if (key === "down") row = (row + 1) % ROWS.length;
@@ -605,7 +625,7 @@ export async function runUi(): Promise<number> {
       screen = "fonts";
       fontRow = 0;
     }
-    if (key === "enter" && name === "updates" && update) await updateNow(update);
+    if (key === "enter" && name === "updates") await checkAndUpdate();
     if (key === "enter" && name === "starship") {
       await run("Starship…", async (log) => {
         await ensureStarship(true, log);

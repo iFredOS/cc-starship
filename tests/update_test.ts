@@ -1,7 +1,8 @@
-import { assert, assertEquals } from "@std/assert";
+import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { join } from "node:path";
 import {
   checkDue,
+  checkNow,
   lookUpLatest,
   newerVersion,
   offerUpdate,
@@ -93,4 +94,24 @@ Deno.test("latest release: a redirect names it, a 404 says none, anything else c
   } finally {
     await server.shutdown();
   }
+});
+
+Deno.test("update: asked for by hand, it looks at GitHub right away and says what it found", async () => {
+  const file = join(tempDir(), "update.json");
+  const found = (latest: string | null | undefined) => checkNow(file, "1.7.1", () => Promise.resolve(latest));
+  assertEquals(await found("1.8.0"), { newer: "1.8.0", message: "" });
+  assertEquals(readUpdateCache(file)?.latest, "1.8.0", "saved, so the status bar shows it too");
+  assertEquals((await found("1.7.1")).newer, null);
+  assertStringIncludes((await found("1.7.1")).message, "1.7.1 is the newest");
+  assertStringIncludes((await found("1.6.0")).message, "1.7.1 is the newest");
+  assertStringIncludes((await found(null)).message, "GitHub shows no release");
+});
+
+Deno.test("update: GitHub out of reach is said; a newer version already known can still be installed", async () => {
+  const file = join(tempDir(), "update.json");
+  const offline = () => checkNow(file, "1.7.1", () => Promise.resolve(undefined));
+  assertEquals((await offline()).newer, null);
+  assertStringIncludes((await offline()).message, "Couldn't reach GitHub");
+  saveUpdateCheck(file, "1.8.0");
+  assertEquals((await offline()).newer, "1.8.0");
 });
