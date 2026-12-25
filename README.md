@@ -161,7 +161,7 @@ window: `34% of 400K · 136.0K` is 136,000 tokens used of the 400,000 it compact
 or newer). Claude Code doesn't send that limit. A limit you set with `/autocompact` shows from the start;
 otherwise the bar works it out from the percentage and the tokens, and shows it once a single round number
 fits: by a fifth full at the latest, often sooner. A limit set only for one launch (`--autocompact`) or
-one project, and not a multiple of 50K, can stay hidden, or briefly show as the nearest round number.
+one project, and not a multiple of 50K, can stay hidden, or show as a nearby round number.
 
 **The prompt cache shows only when it matters** (Claude Code 2.1.251 or newer). Claude Code keeps the
 conversation cached for a while after each reply: an hour on a plan, 5 minutes past the plan's limit or

@@ -323,13 +323,13 @@ export function contextLimit(ctx: Json, configured?: number | null): number | nu
  * project's setting or `--autocompact` isn't seen here, and contextLimit drops a value that doesn't fit.
  */
 export function compactWindow(settings: Json | null, modelId?: string, env?: string): number | null {
+  // Claude Code takes "200k" and "1M" there too, raises a smaller number to 100K, and ignores the rest.
+  const [, digits, unit] = String(env ?? "").trim().match(/^(\d+(?:\.\d+)?)([km]?)$/i) ?? [];
+  const fromEnv = Number(digits) * ({ k: 1e3, m: 1e6 }[unit?.toLowerCase()] ?? 1);
+  if (fromEnv > 0) return Math.max(fromEnv, 100_000);
   const id = String(modelId ?? "").replace(/\[1m\]$/i, "");
-  for (const v of [env, settings?.modelSettings?.[id]?.autoCompactWindow, settings?.autoCompactWindow]) {
-    if (v === undefined || v === null || v === "") continue;
-    const n = Number(v);
-    return n > 0 ? n : null;
-  }
-  return null;
+  const saved = settings?.modelSettings?.[id]?.autoCompactWindow ?? settings?.autoCompactWindow;
+  return Number(saved) > 0 ? Number(saved) : null;
 }
 
 /** The settings file at `file` for compactWindow; {} when it can't be read. */

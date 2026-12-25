@@ -103,6 +103,12 @@ Deno.test("the auto-compact window is the variable's, else the model's own, else
   assertEquals(compactWindow(settings, "claude-opus-5-5[1m]"), 250_000);
   assertEquals(compactWindow(settings, "claude-haiku-5-5"), 300_000);
   assertEquals(compactWindow(settings, "claude-opus-5-5", "200000"), 200_000);
+  assertEquals(compactWindow(settings, "claude-opus-5-5", "180k"), 180_000);
+  assertEquals(compactWindow(settings, "claude-opus-5-5", "1M"), 1_000_000);
+  assertEquals(compactWindow(settings, "claude-opus-5-5", "200"), 100_000, "Claude Code's minimum");
+  for (const ignored of ["abc", "auto", "0", ""]) {
+    assertEquals(compactWindow(settings, "claude-opus-5-5", ignored), 250_000, `"${ignored}" is ignored`);
+  }
   assertEquals(compactWindow({ modelSettings: { m: { autoCompactWindow: "auto" } } }, "m"), null);
   assertEquals(compactWindow({}, undefined), null);
   assertEquals(compactWindow(null, "m"), null);
