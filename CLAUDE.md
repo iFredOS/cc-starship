@@ -41,6 +41,13 @@ Anything touching install, uninstall or a shell profile gets tested on a clean m
 account or VM on each OS (a clean macOS is one `tart clone` away), with every file of the account compared
 before and after. `scripts/conpty/run.sh` drives the panel on a Windows PC over SSH.
 
+## Test builds don't raise firewall alerts (owner, 2026-12-24)
+
+Little Snitch asks about every program it hasn't seen. `deno task build` signs the Mac binaries with the
+Developer ID (scripts/codesign.ts), under the same identity as the installed program: never run an unsigned
+one that uses the network. Test installs that go online live in one fixed folder,
+`~/test-rigs/cc-starship/home/` (emptied before each run), never a new temp folder per run.
+
 ## Code
 
 - Nerd Font glyphs are written as `\u{...}` escapes; raw glyphs get lost in edits.

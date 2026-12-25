@@ -1,4 +1,6 @@
 // Compiles the self-contained binaries into dist/. Usage: deno task build [target...]
+import { developerId, signMac } from "./codesign.ts";
+
 const TARGETS = ["aarch64-apple-darwin", "x86_64-apple-darwin", "x86_64-pc-windows-msvc"];
 const targets = Deno.args.length ? Deno.args : TARGETS;
 
@@ -27,6 +29,7 @@ const info = {
 };
 Deno.writeTextFileSync(new URL("../dist/build.json", import.meta.url), JSON.stringify(info) + "\n");
 console.log(`build ${info.build ?? "unknown"} · ${info.commit ?? "unknown"}`);
+const id = targets.some((t) => t.endsWith("-darwin")) ? developerId() : null;
 for (const target of targets) {
   const exe = target.includes("windows") ? ".exe" : "";
   const output = `dist/cc-starship-${target}${exe}`;
@@ -47,5 +50,7 @@ for (const target of targets) {
     stderr: "inherit",
   }).outputSync();
   if (!out.success) Deno.exit(1);
-  console.log(`built ${output}`);
+  const sign = id !== null && target.endsWith("-darwin");
+  if (sign) signMac(new URL(`../${output}`, import.meta.url).pathname, id, { timestamp: false });
+  console.log(`built ${output}${sign ? " (signed)" : ""}`);
 }

@@ -11,11 +11,11 @@
 import { join } from "node:path";
 import { signRelease, verifyRelease } from "../src/signing.ts";
 import { VERSION } from "../src/version.ts";
+import { developerId, signMac } from "./codesign.ts";
 
 const DIST = new URL("../dist/", import.meta.url).pathname;
 const MACS = ["cc-starship-aarch64-apple-darwin", "cc-starship-x86_64-apple-darwin"];
 const ALL = [...MACS, "cc-starship-x86_64-pc-windows-msvc.exe"];
-const ENTITLEMENTS = new URL("entitlements.plist", import.meta.url).pathname;
 const HOME = Deno.env.get("HOME") ?? "";
 
 function run(cmd: string, args: string[], quiet = false): string {
@@ -28,13 +28,6 @@ function run(cmd: string, args: string[], quiet = false): string {
 
 function step(title: string) {
   console.log(`\n== ${title}`);
-}
-
-function identity(): string {
-  const found = run("security", ["find-identity", "-v", "-p", "codesigning"], true)
-    .match(/"(Developer ID Application: [^"]+)"/)?.[1];
-  if (!found) throw new Error("no Developer ID Application identity in the keychain");
-  return found;
 }
 
 function releaseKey(): Uint8Array {
@@ -76,25 +69,11 @@ try {
 console.log(line);
 
 step("sign the Mac binaries");
-const id = identity();
+const id = developerId();
+if (!id) throw new Error("no Developer ID Application identity in the keychain");
 for (const name of MACS) {
-  const file = join(DIST, name);
-  run("codesign", [
-    "--force",
-    "--options",
-    "runtime",
-    "--timestamp",
-    "--entitlements",
-    ENTITLEMENTS,
-    "-s",
-    id,
-    file,
-  ]);
-  run("codesign", ["--verify", "--strict", "--verbose=2", file]);
-  const details = run("codesign", ["-dv", "--verbose=2", file], true);
-  if (!details.includes("Authority=Developer ID Application") || !details.includes("(runtime)")) {
-    throw new Error(`${name}: not a Developer ID, hardened-runtime signature:\n${details}`);
-  }
+  signMac(join(DIST, name), id, { timestamp: true });
+  console.log(`${name}: ${id}`);
 }
 
 step("notarize");

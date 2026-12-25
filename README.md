@@ -330,7 +330,7 @@ scripts/conpty/run.sh -k scripts/conpty/keys/smoke-panel.keys --all   # drives t
 | `src/statusline.ts` | the status bar: Claude Code's JSON → Starship |
 | `src/hook.ts` · `src/memory.ts` · `src/terminal.ts` | the add-ons |
 | `src/starship.ts` · `src/fonts.ts` | Starship and Nerd Font install, update and removal |
-| `src/selfupdate.ts` · `src/signing.ts` · `scripts/release.ts` | the in-app update, release signatures, the release build |
+| `src/selfupdate.ts` · `src/signing.ts` · `scripts/release.ts` · `scripts/codesign.ts` | the in-app update, release signatures, the release build, Developer ID signing |
 | `templates/` · `presets/` | Starship templates and the 15 looks; `deno task gen` embeds them |
 
 Looks come from `scripts/import_ps1_themes.py`. `scripts/preset_metrics.py` prints contrast and
