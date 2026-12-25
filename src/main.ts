@@ -41,7 +41,7 @@ import {
   uninstallPlan,
   updatePlan,
 } from "./starship.ts";
-import { readAccountEmail, renderBar } from "./statusline.ts";
+import { compactWindow, readAccountEmail, readSettings, renderBar } from "./statusline.ts";
 import { runUi } from "./tui.ts";
 import {
   checkForUpdate,
@@ -247,6 +247,11 @@ async function statusline(): Promise<void> {
     prefs: resolvePrefs(prefs),
     update: updates ? newerVersion(readUpdateCache(paths.update()), VERSION) : null,
     costDir: paths.budgetHub(),
+    compactWindow: compactWindow(
+      readSettings(paths.claudeSettings()),
+      (payload as { model?: { id?: string } }).model?.id,
+      Deno.env.get("CLAUDE_CODE_AUTO_COMPACT_WINDOW"),
+    ),
   });
   await Deno.stdout.write(new TextEncoder().encode(out));
 }

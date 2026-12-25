@@ -3,13 +3,19 @@
 Each release lists what people can see or do. `cc-starship --version` prints the exact build:
 `cc-starship 1.3.3 (52 · 1a2b3c4) release · macOS 27.3 arm64` (version, build number, commit).
 
-## 1.8.0
+## 1.8.0 (2026-12-24)
 
 - **Enter on Components → _Check for updates_ checks GitHub right away.** It says when you have the newest
   version, and offers the update when you don't. It used to do nothing until the daily check had found one.
+- A key pressed before a (Y/n) question appears no longer answers it.
 - **The context percentage shows its limit:** `34% of 400K · 136.0K`. Since Claude Code 2.1.336 the percentage
   counts to the point where the conversation is compacted, not to the model's full window. The limit is the
-  first thing line 3 drops in a narrow window, after the update notice.
+  first thing line 3 drops in a narrow window, after the update notice. It shows once the numbers settle it:
+  early in a session several limits fit the same percentage.
+- **The prompt cache, when it matters** (Claude Code 2.1.251 or newer). Claude Code keeps a conversation
+  cached for a while after each reply (an hour on a plan). Line 3 counts down its last 10 minutes
+  (`cache 8m`), then shows what your next message re-reads (`cold: re-reads 136.4K`). A fresh cache shows
+  nothing.
 
 ## 1.7.1 (2026-12-23)
 

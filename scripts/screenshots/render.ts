@@ -10,7 +10,7 @@ const payload = (ctx: number, five: number) => ({
   effort: { level: "high" },
   workspace: { current_dir: app },
   cost: { total_cost_usd: 4.87, total_lines_added: 312, total_lines_removed: 48, total_duration_ms: 5520000 },
-  context_window: { used_percentage: ctx, total_input_tokens: 184000 },
+  context_window: { used_percentage: ctx, total_input_tokens: ctx * 4000, context_window_size: 1000000 },
   rate_limits: {
     five_hour: { used_percentage: five, resets_at: now + 4200 },
     seven_day: { used_percentage: 38, resets_at: now + 2 * 86400 },

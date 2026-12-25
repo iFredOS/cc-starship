@@ -2,7 +2,7 @@ import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { join } from "node:path";
 import { contrast, mix } from "../src/color.ts";
 import { allPresets, findPreset } from "../src/presets.ts";
-import { buildBar, calmChip, chipFor, contextLimit } from "../src/statusline.ts";
+import { buildBar, calmChip, chipFor, compactWindow, contextLimit, readSettings } from "../src/statusline.ts";
 import { formatWhen } from "../src/when.ts";
 import { bar, barWith, fixture, git, now, payload, plain, stripAnsi, tempDir } from "./helpers.ts";
 
@@ -52,27 +52,61 @@ Deno.test("an effort level this version doesn't know still shows its name", () =
   assertStringIncludes(plain(payload({ effort: { level: "turbo" } })), "turbo");
 });
 
+const limitOf = (tokens: number, pct: number, size = 1_000_000, configured?: number | null) =>
+  contextLimit({ total_input_tokens: tokens, used_percentage: pct, context_window_size: size }, configured);
+
 Deno.test("the context limit is worked out from the percentage and the tokens", () => {
-  const limit = (tokens: number, pct: number, size: number | undefined = 1_000_000) =>
-    contextLimit({ total_input_tokens: tokens, used_percentage: pct, context_window_size: size });
   // Real sessions: a 1M model compacting at 400K, at 1M, and at a 200K set with /autocompact.
-  assertEquals(limit(275_932, 69), 400_000);
-  assertEquals(limit(89_251, 22), 400_000);
-  assertEquals(limit(567_572, 57), 1_000_000);
-  assertEquals(limit(76_639, 8), 1_000_000);
-  assertEquals(limit(50_222, 25), 200_000);
-  assertEquals(limit(125_000, 50), 250_000);
-  assertEquals(limit(15_500, 8, 200_000), 200_000);
+  assertEquals(limitOf(275_932, 69), 400_000);
+  assertEquals(limitOf(89_251, 22), 400_000);
+  assertEquals(limitOf(567_572, 57), 1_000_000);
+  assertEquals(limitOf(50_222, 25), 200_000);
+  assertEquals(limitOf(15_500, 8, 200_000), 200_000);
 });
 
-Deno.test("no context limit is shown when the numbers don't settle it", () => {
-  const limit = (tokens: number, pct: number, size: number | undefined = 1_000_000) =>
-    contextLimit({ total_input_tokens: tokens, used_percentage: pct, context_window_size: size });
-  assertEquals(limit(0, 0), null);
-  assertEquals(limit(4_000, 1), null, "1% of anything from 267K to 800K");
-  assertEquals(limit(430_000, 100), null, "100% is a ceiling, so it says nothing about the limit");
+Deno.test("no context limit is shown when several fit, or none", () => {
+  assertEquals(limitOf(0, 0), null);
+  assertEquals(limitOf(4_000, 1), null, "1% of anything from 267K to 800K");
+  assertEquals(limitOf(42_000, 6), null, "750K, but 650K and 700K fit too");
+  assertEquals(limitOf(90_000, 9), null, "950K and 1M both fit");
+  assertEquals(limitOf(70_000, 45), null, "155K: no round number fits, and a guess would flicker");
+  assertEquals(limitOf(430_000, 100), null, "100% is a ceiling, so it says nothing about the limit");
   assertEquals(contextLimit({}), null);
   assertEquals(contextLimit({ total_input_tokens: null, used_percentage: null }), null);
+});
+
+Deno.test("as a session grows, a round limit is never shown wrong, and shows from a fifth full", () => {
+  for (const size of [200_000, 1_000_000]) {
+    for (let limit = 100_000; limit <= size; limit += 50_000) {
+      for (let tokens = 1_000; tokens < limit; tokens += 500) {
+        const pct = Math.round(tokens * 100 / limit), shown = limitOf(tokens, pct, size);
+        assert(shown === null || shown === limit, `${limit} of ${size}: ${tokens} tokens showed ${shown}`);
+        if (pct > 20 && pct < 100) assertEquals(shown, limit, `${limit} of ${size}: hidden at ${pct}%`);
+      }
+    }
+  }
+});
+
+Deno.test("a limit set with /autocompact shows from the start, whatever it is", () => {
+  assertEquals(limitOf(70_000, 45, 1_000_000, 155_000), 155_000);
+  assertEquals(limitOf(12_000, 3, 1_000_000, 400_000), 400_000);
+  assertEquals(limitOf(20_000, 10, 200_000, 500_000), 200_000, "capped at the model's window");
+  assertEquals(limitOf(275_932, 69, 1_000_000, 700_000), 400_000, "a setting something else overrides");
+});
+
+Deno.test("the auto-compact window is the variable's, else the model's own, else the one for every model", () => {
+  const settings = {
+    autoCompactWindow: 300_000,
+    modelSettings: { "claude-opus-5-5": { autoCompactWindow: 250_000 } },
+  };
+  assertEquals(compactWindow(settings, "claude-opus-5-5"), 250_000);
+  assertEquals(compactWindow(settings, "claude-opus-5-5[1m]"), 250_000);
+  assertEquals(compactWindow(settings, "claude-haiku-5-5"), 300_000);
+  assertEquals(compactWindow(settings, "claude-opus-5-5", "200000"), 200_000);
+  assertEquals(compactWindow({ modelSettings: { m: { autoCompactWindow: "auto" } } }, "m"), null);
+  assertEquals(compactWindow({}, undefined), null);
+  assertEquals(compactWindow(null, "m"), null);
+  assertEquals(readSettings(join(tempDir(), "none.json")), {});
 });
 
 Deno.test("the context limit goes before the reset times when the window is narrow", () => {
@@ -85,6 +119,56 @@ Deno.test("the context limit goes before the reset times when the window is narr
   const narrow = line3([...line3()].length - 1);
   assertStringIncludes(narrow, "34% \u{e0b0} / 136.0K ($0.00)");
   assert(/5h . 42% . \S/.test(narrow), narrow);
+});
+
+const cached = (left: number | null, extra: Record<string, unknown> = {}) =>
+  payload({
+    context_window: { used_percentage: 34, total_input_tokens: 136_000, context_window_size: 1_000_000 },
+    rate_limits: { seven_day: { used_percentage: 38, resets_at: now() + 2 * 86400 } },
+    prompt_cache: {
+      warm: left !== null && left > 0,
+      caching_observed: true,
+      ttl: "1h",
+      expires_at: left === null ? null : now() + left,
+      recache_tokens_if_cold: 136_400,
+      ...extra,
+    },
+  });
+const cacheLine = (j: unknown, columns?: number) => plain(j, { columns }).split("\n")[2];
+
+Deno.test("prompt cache: nothing while it's fresh, a countdown in its last 10 minutes", () => {
+  for (const left of [3600, 660]) assert(!/cache|cold/.test(cacheLine(cached(left))), `${left}s left`);
+  assertStringIncludes(cacheLine(cached(500)), "($0.00) · \uf06d cache 8m");
+  assertStringIncludes(cacheLine(cached(20)), "\uf06d cache 1m");
+  const short = (left: number) => cacheLine(cached(left, { ttl: "5m" }));
+  assert(!/cache|cold/.test(short(240)), "a 5-minute cache isn't a countdown all the time");
+  assertStringIncludes(short(50), "\uf06d cache 1m");
+});
+
+Deno.test("prompt cache: once cold, how much the next message re-reads", () => {
+  const cold = "\uf2dc cold: re-reads 136.4K";
+  assertStringIncludes(cacheLine(cached(-60)), `($0.00) · ${cold}`);
+  assertStringIncludes(cacheLine(cached(-1, { warm: true })), cold, "expired since Claude Code sent it");
+  assertStringIncludes(cacheLine(cached(null)), cold, "the last response used no cache");
+});
+
+Deno.test("prompt cache: nothing when Claude Code doesn't know, or doesn't say", () => {
+  const nothing = (j: unknown) => {
+    const line = cacheLine(j);
+    assert(!/cache|cold|NaN|null|undefined/.test(line), line);
+  };
+  nothing(cached(-60, { caching_observed: false }));
+  nothing(cached(-60, { recache_tokens_if_cold: null })); // right after a compaction
+  nothing(payload({ prompt_cache: {} }));
+  nothing(payload());
+});
+
+Deno.test("prompt cache: in a narrow window it goes after the limit and before the reset times", () => {
+  const j = cached(-60), full = [...cacheLine(j)].length;
+  const noLimit = cacheLine(j, full - 1);
+  assert(!noLimit.includes("of 400K") && noLimit.includes("cold: re-reads"), noLimit);
+  const noCache = cacheLine(j, [...noLimit].length - 1);
+  assert(!noCache.includes("cold") && /7d . 38% . \S/.test(noCache), noCache);
 });
 
 Deno.test("model names lose the context suffix", () => {
@@ -165,13 +249,6 @@ Deno.test("branch shows ahead/behind and dirty marks", () => {
   git(repo, "commit", "-qm", "init");
   Deno.writeTextFileSync(join(repo, "f"), "bye");
   assertStringIncludes(plain(payload({}, repo)), "\ue725 main *");
-});
-
-Deno.test("no prompt cache timer, even when Claude Code sends cache data", () => {
-  const out = plain(
-    payload({ prompt_cache: { caching_observed: true, warm: true, expires_at: now() + 600 } }),
-  );
-  assert(!out.includes("\u{f06d}") && !out.includes("\u{f2dc}"), out);
 });
 
 Deno.test("worktrees show their name, not the derived branch", () => {

@@ -31,6 +31,8 @@ export interface BarOptions {
   update?: string | null;
   /** A budget hub's folder of official-price session costs (see cost.ts); none: Claude Code's figure. */
   costDir?: string;
+  /** The auto-compact window set for this model, when there is one (see compactWindow). */
+  compactWindow?: number | null;
 }
 
 const ESC = "\x1b";
@@ -53,6 +55,8 @@ const ICON = {
   diff: "\uf440",
   clock: "\uf017",
   context: "\uf1c0",
+  cacheWarm: "\uf06d",
+  cacheCold: "\uf2dc",
   fiveHour: "\uf252",
   sevenDay: "\uf073",
   warning: "\uf071",
@@ -294,27 +298,67 @@ function saveUsage(file: string, fiveHour?: Json, sevenDay?: Json): boolean {
 }
 
 /**
- * The tokens at which "100%" is reached. Claude Code (2.1.336 on) counts the percentage up to the
- * auto-compact point but doesn't send that point, only the model's full window. The percentage is a
- * whole number, so tokens and percentage leave a range: the full window if it's in there (auto-compact
- * off), else the one round number that is. Null when the range is too wide to tell.
+ * The tokens at which "100%" is reached, or null while that isn't certain enough to show. Claude Code
+ * (2.1.336 on) counts the percentage up to the auto-compact point but doesn't send that point. The
+ * percentage is a whole number, so tokens and percentage only leave a range. The limit is `configured`
+ * (see compactWindow) when that is in the range; else the one multiple of 50K, or the model's full
+ * window, that is. Two that fit, or none: no guess.
  */
-export function contextLimit(ctx: Json): number | null {
+export function contextLimit(ctx: Json, configured?: number | null): number | null {
   const tokens = Number(ctx.total_input_tokens) || 0, pct = Number(ctx.used_percentage) || 0;
-  if (tokens <= 0 || pct <= 0 || pct >= 100) return null;
-  const from = tokens * 100 / (pct + 0.5), to = tokens * 100 / (pct - 0.5);
   const size = Number(ctx.context_window_size) || 0;
-  if (size >= from && size <= to) return size;
-  for (const step of [100_000, 50_000, 10_000]) {
-    const first = Math.ceil(from / step) * step;
-    if (first + step <= to) return null;
-    if (first <= to) return first;
+  if (tokens <= 0 || pct <= 0 || pct >= 100 || size <= 0) return null;
+  const from = tokens * 100 / (pct + 0.5), to = Math.min(size, tokens * 100 / (pct - 0.5));
+  const fits = (n: number) => n >= from && n <= to;
+  if (configured && fits(Math.min(configured, size))) return Math.min(configured, size);
+  const STEP = 50_000;
+  const found = new Set(size >= from && size <= to ? [size] : []);
+  for (let n = Math.ceil(from / STEP) * STEP; n <= to && found.size < 2; n += STEP) found.add(n);
+  return found.size === 1 ? [...found][0] : null;
+}
+
+/**
+ * The auto-compact window set for this model: the CLAUDE_CODE_AUTO_COMPACT_WINDOW variable, else what
+ * /autocompact saved for the model, else the setting for every model. Null when it's "auto" or unset; a
+ * project's setting or `--autocompact` isn't seen here, and contextLimit drops a value that doesn't fit.
+ */
+export function compactWindow(settings: Json | null, modelId?: string, env?: string): number | null {
+  const id = String(modelId ?? "").replace(/\[1m\]$/i, "");
+  for (const v of [env, settings?.modelSettings?.[id]?.autoCompactWindow, settings?.autoCompactWindow]) {
+    if (v === undefined || v === null || v === "") continue;
+    const n = Number(v);
+    return n > 0 ? n : null;
   }
-  return Math.round(tokens * 100 / pct / 1000) * 1000;
+  return null;
+}
+
+/** The settings file at `file` for compactWindow; {} when it can't be read. */
+export function readSettings(file: string): Json {
+  try {
+    return JSON.parse(Deno.readTextFileSync(file)) ?? {};
+  } catch {
+    return {};
+  }
 }
 
 /** 400000 as "400K", 1000000 as "1M": a limit is a round number, unlike the tokens used. */
 const formatLimit = (n: number) => (n >= 1e6 ? `${+(n / 1e6).toFixed(2)}M` : `${Math.round(n / 1e3)}K`);
+
+/**
+ * The prompt cache, only when it matters (choice "A", the owner's, 2026-12-24): nothing while it's fresh, a
+ * countdown near its end, then the tokens the next message re-reads. Claude Code redraws an idle session's
+ * bar every minute with the last numbers it had, so the end is judged by the clock, not by `warm` alone.
+ */
+function cacheLabel(cache: Json | undefined, now = Date.now() / 1000): string {
+  if (!cache?.caching_observed) return "";
+  const left = (Number(cache.expires_at) || 0) - now;
+  if (cache.warm && left > 0) {
+    const near = cache.ttl === "5m" ? 60 : 600;
+    return left <= near ? `${ICON.cacheWarm} cache ${Math.max(1, Math.floor(left / 60))}m` : "";
+  }
+  const tokens = Number(cache.recache_tokens_if_cold) || 0;
+  return tokens > 0 ? `${ICON.cacheCold} cold: re-reads ${formatTokens(tokens)}` : "";
+}
 
 /** The CC_* env vars for one render, and the directory to run Starship in. */
 export function buildBar(j: Json, opts: BarOptions): { dir: string; vars: Record<string, string> } {
@@ -371,23 +415,33 @@ export function buildBar(j: Json, opts: BarOptions): { dir: string; vars: Record
     budget,
   ).slice(1);
 
-  const limit = contextLimit(ctx);
+  const limit = contextLimit(ctx, opts.compactWindow);
   const contextUsed = `${ICON.context} CTX ${percent(ctx.used_percentage)}`;
   const tokensAndCost = `${formatTokens(ctx.total_input_tokens ?? 0)} (${
     costLabel(Number(cost.total_cost_usd) || 0, j.session_id, opts.costDir, Date.now())
   })`;
   const contextShort = `${contextUsed} / ${tokensAndCost}`;
+  const cache = cacheLabel(j.prompt_cache);
+  const withCache = (s: string) => (cache ? `${s} · ${cache}` : s);
   const line3 = fit({
-    context: limit ? `${contextUsed} of ${formatLimit(limit)} · ${tokensAndCost}` : contextShort,
+    context: withCache(limit ? `${contextUsed} of ${formatLimit(limit)} · ${tokensAndCost}` : contextShort),
     fiveHour: fiveHourUsage &&
       fiveHourUsage + formatReset(fiveHour.resets_at, prefs, fiveHour.used_percentage >= 100 ? " · " : " "),
     sevenDay: sevenDayUsage && sevenDayUsage + formatReset(sevenDay.resets_at, prefs),
     update: opts.update && `${accent(ICON.update)} cc-starship ${opts.update}`,
-  }, [{ update: null }, { context: contextShort }, { sevenDay: sevenDayUsage }, { fiveHour: fiveHourUsage }, {
-    sevenDay: null,
-  }, {
-    fiveHour: null,
-  }], budget);
+  }, [
+    { update: null },
+    { context: withCache(contextShort) },
+    { context: contextShort },
+    { sevenDay: sevenDayUsage },
+    { fiveHour: fiveHourUsage },
+    {
+      sevenDay: null,
+    },
+    {
+      fiveHour: null,
+    },
+  ], budget);
 
   const vars: Record<string, string> = {};
   // Line 2's first slot is Starship's own directory module.

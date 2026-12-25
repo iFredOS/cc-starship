@@ -205,7 +205,11 @@ function samplePayload(warning = false) {
       total_lines_removed: 23,
       total_duration_ms: 8460000,
     },
-    context_window: { used_percentage: warning ? 92 : 34, total_input_tokens: 68000 },
+    context_window: {
+      used_percentage: warning ? 92 : 34,
+      total_input_tokens: warning ? 368000 : 136000,
+      context_window_size: 1000000,
+    },
     rate_limits: {
       five_hour: { used_percentage: warning ? 74 : 42, resets_at: now + 5400 },
       seven_day: { used_percentage: warning ? 91 : 23, resets_at: now + 3 * 86400 },

@@ -115,3 +115,11 @@ Deno.test("update: GitHub out of reach is said; a newer version already known ca
   saveUpdateCheck(file, "1.8.0");
   assertEquals((await offline()).newer, "1.8.0");
 });
+
+Deno.test("update: an answer that can't be saved is still given", async () => {
+  const blocker = join(tempDir(), "file");
+  Deno.writeTextFileSync(blocker, "");
+  const file = join(blocker, "update.json"); // its folder is a file: writing fails
+  assertEquals((await checkNow(file, "1.7.1", () => Promise.resolve("1.8.0"))).newer, "1.8.0");
+  assertStringIncludes((await checkNow(file, "1.7.1", () => Promise.resolve("1.7.1"))).message, "newest");
+});

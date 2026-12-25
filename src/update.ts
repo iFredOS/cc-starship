@@ -108,8 +108,16 @@ export async function checkNow(
   lookUp: () => Promise<string | null | undefined> = lookUpLatest,
 ): Promise<{ newer: string | null; message: string }> {
   const latest = await lookUp();
-  saveUpdateCheck(file, latest);
-  const newer = newerVersion(readUpdateCache(file), current);
+  const cache = {
+    checked: Date.now(),
+    latest: latest === undefined ? readUpdateCache(file)?.latest ?? null : latest,
+  };
+  try {
+    saveUpdateCheck(file, latest);
+  } catch {
+    // The answer still counts when it can't be saved (a read-only file, a full disk).
+  }
+  const newer = newerVersion(cache, current);
   if (newer) return { newer, message: "" };
   if (latest === undefined) return { newer, message: "Couldn't reach GitHub; try again later." };
   if (latest === null) return { newer, message: `GitHub shows no release; ${current} stays.` };

@@ -87,7 +87,7 @@ const EXPLAIN = {
       "\u{f07b} folder · \u{e725} branch or worktree (↑ ahead ↓ behind * uncommitted) · \u{f440} lines changed · \u{f017} session time",
     ],
     [
-      "\u{f1c0} context used (cost) · \u{f252} 5-hour limit · \u{f073} 7-day limit, with resets",
+      "\u{f1c0} context used of its limit (cost) · \u{f252} 5-hour limit · \u{f073} 7-day limit, with resets",
       "a percentage turns into an amber chip at 70%, a red ▲ chip at 90%",
     ],
   ],
@@ -215,7 +215,7 @@ export function componentLines(info: PanelInfo, selected: number, theme = defaul
         : `On   ${
           info.update
             ? yellow(`${info.update} available: Enter updates`)
-            : dim("once a day, in the background; Enter checks now")
+            : dim(`once a day, in the background${info.installed ? "; Enter checks now" : ""}`)
         }`
     }`,
   ];
@@ -225,7 +225,7 @@ export function componentLines(info: PanelInfo, selected: number, theme = defaul
 const encoder = new TextEncoder();
 const write = (s: string) => Deno.stdout.writeSync(encoder.encode(s));
 
-type Key =
+export type Key =
   | "up"
   | "down"
   | "left"
@@ -280,8 +280,17 @@ async function readKeys(): Promise<Key[]> {
 /** A (Y/n) question's answer: y or Enter. q, Esc, Ctrl-C or a closed input mean no. */
 export const answersYes = (key: Key): boolean => key === "yes" || key === "enter";
 
-/** One answer: the first key of the next read (keys typed before the question don't answer it). */
-const readKey = async (): Promise<Key> => (await readKeys())[0] ?? "other";
+/** A key read this soon after a question was typed before it: nobody answers that fast. */
+const TOO_SOON_MS = 100;
+
+/** One answer to a question just shown. Keys typed before it don't answer it; a closed input does ("quit"). */
+export async function readAnswer(read: () => Promise<Key[]> = readKeys, clock = Date.now): Promise<Key> {
+  const shown = clock();
+  while (true) {
+    const key = (await read())[0] ?? "other";
+    if (key === "quit" || clock() - shown >= TOO_SOON_MS) return key;
+  }
+}
 
 function fontHint(theme: Theme): string {
   const icons = "\u{f07b} \u{e725} \u{f1c0} \u{f06d} \u{f252} \u{f073} \u{e0b6}\u{e0b0}\u{e0b4}";
@@ -512,7 +521,7 @@ export async function runUi(): Promise<number> {
 
   const prompt = async (text: string) => {
     write(`\r\n\r\n${text}`);
-    return await readKey();
+    return await readAnswer();
   };
 
   /** Runs `work` with normal terminal output, then waits for a key. */

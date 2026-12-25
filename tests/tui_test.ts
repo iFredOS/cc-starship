@@ -1,5 +1,14 @@
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
-import { answersYes, componentLines, OFF, ON, parseKeys, previewBlock } from "../src/tui.ts";
+import {
+  answersYes,
+  componentLines,
+  type Key,
+  OFF,
+  ON,
+  parseKeys,
+  previewBlock,
+  readAnswer,
+} from "../src/tui.ts";
 import type { Prefs } from "../src/when.ts";
 import { stripAnsi } from "./helpers.ts";
 import { rgb } from "../src/color.ts";
@@ -154,4 +163,21 @@ Deno.test("a (Y/n) question: only y and Enter say yes; q, Esc, Ctrl-C and a clos
     assertEquals(parseKeys(new TextEncoder().encode(k)).map(answersYes), [false], JSON.stringify(k));
   }
   assertEquals(answersYes("quit"), false); // what a closed input reads as
+});
+
+Deno.test("a question: a key typed before it was shown doesn't answer it", async () => {
+  let time = 0;
+  const reads: [number, Key[]][] = [[0, ["enter"]], [99, ["enter"]], [900, ["other"]]];
+  const read = () => {
+    const [at, keys] = reads.shift()!;
+    time = at;
+    return Promise.resolve(keys);
+  };
+  assertEquals(await readAnswer(read, () => time), "other");
+  assertEquals(await readAnswer(() => Promise.resolve(["quit"] as Key[]), () => 0), "quit", "a closed input");
+});
+
+Deno.test("components panel: before an install, the row doesn't offer a check it refuses", () => {
+  const text = componentLines({ ...base, installed: false }, 0).map(stripAnsi).join("\n");
+  assert(!text.includes("Enter checks now"), text);
 });

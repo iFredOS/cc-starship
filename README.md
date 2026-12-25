@@ -143,7 +143,7 @@ The status bar and the prompt always change together.
 |---|---|
 | 1 | model · effort level · Claude Code version · signed-in account |
 | 2 | folder · branch or worktree (↑ ahead, ↓ behind, `*` uncommitted, `󰙅 2 more` when the repo has other worktrees) · lines added/removed · session time |
-| 3 | context used and its limit, tokens and cost · 5-hour limit · 7-day limit, each with its reset time · a newer cc-starship, when there is one (see [Updating](#updating)) |
+| 3 | context used and its limit, tokens and cost, the prompt cache when it runs out · 5-hour limit · 7-day limit, each with its reset time · a newer cc-starship, when there is one (see [Updating](#updating)) |
 
 Reset times read naturally and stay short: today shows the time (`2:38AM`), another day this week
 its weekday (`Tue 1:08AM`), later the date (`Oct 30 6PM`). In French: `mar. 1h08`, `30 oct. 18h`.
@@ -158,9 +158,17 @@ line 3 shows the hub's figure instead: `(≈4.2 pts)` on a plan (1 point = 1% of
 
 **The context percentage counts to where Claude Code compacts the conversation**, not to the model's full
 window: `34% of 400K · 136.0K` is 136,000 tokens used of the 400,000 it compacts at (Claude Code 2.1.336
-or newer; `/autocompact` changes that point). Claude Code doesn't send the limit, so the bar works it out
-from the percentage and the tokens, and leaves it out while they can't settle it (the first 1 or 2%) and
-at 100%.
+or newer). Claude Code doesn't send that limit. A limit you set with `/autocompact` shows from the start;
+otherwise the bar works it out from the percentage and the tokens, and shows it once a single round number
+fits: by a fifth full at the latest, often sooner. A limit set only for one launch (`--autocompact`) or
+one project, and not a multiple of 50K, can stay hidden, or briefly show as the nearest round number.
+
+**The prompt cache shows only when it matters** (Claude Code 2.1.251 or newer). Claude Code keeps the
+conversation cached for a while after each reply: an hour on a plan, 5 minutes past the plan's limit or
+with an API key. A message sent within that time reads it from the cache, which uses far less of your
+limits. Line 3 adds `cache 8m` in the last 10 minutes (the last minute of a 5-minute cache), then
+`cold: re-reads 136.4K`: the tokens your next message sends again in full. While the cache is fresh,
+nothing shows.
 
 **The effort level** has the names and symbols of Claude Code's `/effort`: `○ low`, `◐ medium`,
 `● high`, `◉ xhigh`, `◈ max`. Ultracode isn't a level: since Claude Code 2.1.284 it's a separate switch
